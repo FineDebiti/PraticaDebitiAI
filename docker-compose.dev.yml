@@ -5,13 +5,13 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_USER: dossierlex_dev
-      POSTGRES_PASSWORD: dossierlex_dev
-      POSTGRES_DB: dossierlex_dev
+      POSTGRES_USER: ${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}
+      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}
+      POSTGRES_DB: ${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
     volumes:
       - dev_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U dossierlex_dev -d dossierlex_dev"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -24,7 +24,6 @@ services:
     image: praticadebitiai-backend:latest
     build: ./backend
     restart: unless-stopped
-    env_file: .env.dev.example
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -36,7 +35,9 @@ services:
       - "127.0.0.1:${DOSSIERLEX_DEV_PORT:-8011}:8000"
     environment:
       DOSSIERLEX_ENV: dev_isolated
-      DATABASE_URL: postgresql+psycopg://dossierlex_dev:dossierlex_dev@db_dev:5432/dossierlex_dev
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}@db_dev:5432/${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
       REDIS_URL: redis://redis_dev:6379/0
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /data/uploads_dev
@@ -47,6 +48,7 @@ services:
       LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
       LMSTUDIO_MODEL: qwen/qwen3.8-27b
       ENRICHMENT_MODE: stub
+      DOSSIERLEX_SERVER_SECRET: ${DEV_SERVER_SECRET:?Set DEV_SERVER_SECRET in .env.dev}
     volumes:
       - ./backend:/code
       - dev_storage:/code/storage_dev
@@ -61,7 +63,6 @@ services:
   worker_dev:
     image: praticadebitiai-backend:latest
     restart: unless-stopped
-    env_file: .env.dev.example
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -71,7 +72,9 @@ services:
         condition: service_healthy
     environment:
       DOSSIERLEX_ENV: dev_isolated
-      DATABASE_URL: postgresql+psycopg://dossierlex_dev:dossierlex_dev@db_dev:5432/dossierlex_dev
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}@db_dev:5432/${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
       REDIS_URL: redis://redis_dev:6379/0
       STORAGE_BACKEND: local
       STORAGE_LOCAL_PATH: /data/uploads_dev
@@ -82,6 +85,7 @@ services:
       LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
       LMSTUDIO_MODEL: qwen/qwen3.8-27b
       ENRICHMENT_MODE: stub
+      DOSSIERLEX_SERVER_SECRET: ${DEV_SERVER_SECRET:?Set DEV_SERVER_SECRET in .env.dev}
     volumes:
       - ./backend:/code
       - dev_storage:/code/storage_dev

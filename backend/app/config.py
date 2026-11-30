@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     allow_cloud_llm_fallback: bool = False
     # Chiave segreta server-to-server per emissione e riscatto ticket monouso CRM
     dossierlex_server_secret: str = ""
+    # Profilo ambiente e guardie Local-First / manutenzione cutover
+    dossierlex_env: str = "default"
+    dossierlex_local_db_only: bool = False
+    dossierlex_maintenance_readonly: bool = False
 
     # Document AI
     docai_project_id: str = ""
