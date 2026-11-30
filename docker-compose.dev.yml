@@ -33,7 +33,7 @@ services:
       redis_dev:
         condition: service_started
     ports:
-      - "8010:8000"
+      - "127.0.0.1:${DOSSIERLEX_DEV_PORT:-8011}:8000"
     environment:
       DOSSIERLEX_ENV: dev_isolated
       DATABASE_URL: postgresql+psycopg://dossierlex_dev:dossierlex_dev@db_dev:5432/dossierlex_dev

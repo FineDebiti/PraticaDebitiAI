@@ -1,0 +1,74 @@
+name: dossierlex-op-staging
+
+# =============================================================================
+# DossierLex - Ambiente di Prova (Staging) PostgreSQL 17 Locale OPERATIVO
+# =============================================================================
+# Scopo: collaudo ripristino da backup cifrato senza alterare l'ambiente
+# originale (.env.local / Supabase / praticadebitiai_*) né il DEV sintetico.
+# Porta esposta solo su localhost (127.0.0.1:8020).
+# =============================================================================
+
+services:
+  db_op_staging:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dossierlex_op
+      POSTGRES_PASSWORD: dossierlex_op_staging
+      POSTGRES_DB: dossierlex_operativo
+    volumes:
+      - op_staging_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dossierlex_op -d dossierlex_operativo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis_op_staging:
+    image: redis:7
+    restart: unless-stopped
+
+  backend_op_staging:
+    image: praticadebitiai-backend:latest
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db_op_staging:
+        condition: service_healthy
+      redis_op_staging:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8020:8000"
+    environment:
+      DOSSIERLEX_ENV: operativo_staging
+      DATABASE_URL: postgresql+psycopg://dossierlex_op:dossierlex_op_staging@db_op_staging:5432/dossierlex_operativo
+      REDIS_URL: redis://redis_op_staging:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads
+      STORAGE_DIR: /code/storage
+      OCR_PROVIDER: tesseract
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      LMSTUDIO_TIMEOUT: "240"
+      ENRICHMENT_MODE: stub
+      CROSS_CASE_INDEX_ENABLED: "true"
+      DOSSIERLEX_SERVER_SECRET: staging-local-only-secret
+    volumes:
+      - ./backend:/code
+      - op_staging_storage:/code/storage
+      - op_staging_filestore:/data/uploads
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  op_staging_pgdata:
+  op_staging_filestore:
+  op_staging_storage:
