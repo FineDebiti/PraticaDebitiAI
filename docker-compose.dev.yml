@@ -1,0 +1,94 @@
+name: dossierlex-dev
+
+services:
+  db_dev:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dossierlex_dev
+      POSTGRES_PASSWORD: dossierlex_dev
+      POSTGRES_DB: dossierlex_dev
+    volumes:
+      - dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dossierlex_dev -d dossierlex_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis_dev:
+    image: redis:7
+    restart: unless-stopped
+
+  backend_dev:
+    image: praticadebitiai-backend:latest
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env.dev.example
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db_dev:
+        condition: service_healthy
+      redis_dev:
+        condition: service_started
+    ports:
+      - "8010:8000"
+    environment:
+      DOSSIERLEX_ENV: dev_isolated
+      DATABASE_URL: postgresql+psycopg://dossierlex_dev:dossierlex_dev@db_dev:5432/dossierlex_dev
+      REDIS_URL: redis://redis_dev:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads_dev
+      STORAGE_DIR: /code/storage_dev
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      ENRICHMENT_MODE: stub
+    volumes:
+      - ./backend:/code
+      - dev_storage:/code/storage_dev
+      - dev_filestore:/data/uploads_dev
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  worker_dev:
+    image: praticadebitiai-backend:latest
+    restart: unless-stopped
+    env_file: .env.dev.example
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis_dev:
+        condition: service_started
+      backend_dev:
+        condition: service_healthy
+    environment:
+      DOSSIERLEX_ENV: dev_isolated
+      DATABASE_URL: postgresql+psycopg://dossierlex_dev:dossierlex_dev@db_dev:5432/dossierlex_dev
+      REDIS_URL: redis://redis_dev:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads_dev
+      STORAGE_DIR: /code/storage_dev
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      ENRICHMENT_MODE: stub
+    volumes:
+      - ./backend:/code
+      - dev_storage:/code/storage_dev
+      - dev_filestore:/data/uploads_dev
+    command: celery -A app.workers.celery_app worker --concurrency=1 --loglevel=info -Q default
+
+volumes:
+  dev_pgdata:
+  dev_filestore:
+  dev_storage:
