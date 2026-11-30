@@ -16,6 +16,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -390,18 +391,38 @@ def _is_production_active(rule: CciiRuleDefinition) -> bool:
     return rule.professional_approval_status == "APPROVED" and bool(rule.active_in_production)
 
 
+def _parse_year_int(raw: Any) -> Optional[int]:
+    """Estrae l'anno solare a 4 cifre (es. '2026', '2026-12-31', '31/12/2026'); None se non datato."""
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s or s.lower() in ("n/d", "nd", "none", "null"):
+        return None
+    m = re.search(r"\b((?:19|20)\d{2})\b", s)
+    if not m:
+        return None
+    yr = int(m.group(1))
+    return yr if 1900 <= yr <= 2100 else None
+
+
 def _inspect_total_debt_perimeter(
     classification: ClassificationResult,
     debt_ledger: dict[str, Any],
+    *,
+    assessment_date: Optional[date] = None,
+    debiti_max_eur: float = 500000.0,
 ) -> dict[str, Any]:
-    """Distingue le 6 componenti del perimetro debitorio per l'art. 2 CCII (debiti anche non scaduti)."""
+    """Distingue le componenti del perimetro debitorio art. 2 CCII senza confondere max provvisorio e riconciliazione."""
     ledger_state = debt_ledger.get("stato_dato") or "NON_VERIFICABILE_NULL"
     debt_totals = debt_ledger.get("totals") or {}
     bucket_totals = debt_ledger.get("bucket_totals") or {}
+    buckets = debt_ledger.get("buckets") or {}
     bs_comp = debt_ledger.get("balance_sheet_comparison") or {}
     reconciliation_items = list(debt_ledger.get("reconciliation_required") or [])
     ext_bk = dict(getattr(classification, "ccii_external_breakdown", None) or {})
     metrics_years = list(classification.ccii_metrics_by_year or [])
+
+    ref_year = assessment_date.year if assessment_date is not None else date.today().year
 
     cassa_certe = debt_totals.get("esposizioni_per_cassa_certe")
     doc_cassa = debt_totals.get("posizioni_documentate_cassa")
@@ -409,74 +430,366 @@ def _inspect_total_debt_perimeter(
         rif_val = float(debt_totals.get("posizioni_riferite_cassa") or 0.0)
         doc_cassa = max(0.0, round(float(cassa_certe) - rif_val, 2))
 
-    # 2. Esposizioni finanziarie per cassa (distinte dal totale debiti complessivi)
+    # 1. Esposizioni bancarie per cassa (distinte dal totale debiti complessivi)
     cr_cassa_bk = (debt_ledger.get("cr_breakdown") or {}).get("cassa_effettiva")
     banche_bucket = float(bucket_totals.get("bancari_finanziari") or 0.0)
     fact_bucket = float(bucket_totals.get("cessioni_credito") or 0.0)
     if bucket_totals and ("bancari_finanziari" in bucket_totals or "cessioni_credito" in bucket_totals):
-        esp_finanziarie: Optional[float] = round(banche_bucket + fact_bucket, 2)
+        esp_bancarie: Optional[float] = round(banche_bucket + fact_bucket, 2)
     elif cr_cassa_bk is not None:
-        esp_finanziarie = round(float(cr_cassa_bk), 2)
+        esp_bancarie = round(float(cr_cassa_bk), 2)
     elif ext_bk.get("cr_cassa_effettiva") is not None:
-        esp_finanziarie = round(float(ext_bk["cr_cassa_effettiva"]), 2)
+        esp_bancarie = round(float(ext_bk["cr_cassa_effettiva"]), 2)
     else:
-        esp_finanziarie = None
+        esp_bancarie = None
 
-    # 3. Debiti complessivi anche non scaduti (bilancio / serie annuale art. 2 riconciliati con DebtLedger)
-    bilancio_deb_opt = bs_comp.get("bilancio_debiti_totali")
+    # 2. Debiti tributari e contributivi (distinti dal bilancio complessivo e dalle esposizioni bancarie)
+    if bucket_totals and "tributari_contributivi" in bucket_totals:
+        deb_trib_contrib: Optional[float] = round(float(bucket_totals.get("tributari_contributivi") or 0.0), 2)
+    elif ext_bk.get("aer_netto_effettivo") is not None:
+        deb_trib_contrib = round(float(ext_bk["aer_netto_effettivo"]), 2)
+    else:
+        deb_trib_contrib = None
+
+    # 3. Serie annuale da bilancio: selezione del periodo giuridicamente pertinente (mai metrics_years[0] arbitrario)
+    dated_entries: list[tuple[int, dict[str, Any]]] = []
+    undated_entries: list[dict[str, Any]] = []
+    for m in metrics_years:
+        yr_int = _parse_year_int(m.get("year"))
+        if yr_int is not None:
+            dated_entries.append((yr_int, m))
+        else:
+            undated_entries.append(m)
+
+    dated_entries.sort(key=lambda pair: pair[0], reverse=True)
+    serie_annuale_debiti: list[dict[str, Any]] = []
+    for yr_int, m in dated_entries:
+        deb_v = float(m["debiti"]) if m.get("debiti") is not None else None
+        is_pert = (ref_year - 3) <= yr_int <= ref_year
+        serie_annuale_debiti.append({
+            "year": str(yr_int),
+            "debiti_eur": round(deb_v, 2) if deb_v is not None else None,
+            "pertinente": is_pert,
+        })
+    for m in undated_entries:
+        deb_v = float(m["debiti"]) if m.get("debiti") is not None else None
+        serie_annuale_debiti.append({
+            "year": str(m.get("year") or "n/d"),
+            "debiti_eur": round(deb_v, 2) if deb_v is not None else None,
+            "pertinente": False,
+        })
+
+    pertinent_dated_with_debt = [
+        (yr_int, float(m["debiti"]))
+        for yr_int, m in dated_entries
+        if yr_int <= ref_year and (ref_year - 3) <= yr_int and m.get("debiti") is not None
+    ]
+    all_dated_with_debt = [
+        (yr_int, float(m["debiti"]))
+        for yr_int, m in dated_entries
+        if yr_int <= ref_year and m.get("debiti") is not None
+    ]
+
+    latest_pertinent_yr = pertinent_dated_with_debt[0][0] if pertinent_dated_with_debt else None
+    latest_pertinent_deb = pertinent_dated_with_debt[0][1] if pertinent_dated_with_debt else None
+    latest_any_yr = all_dated_with_debt[0][0] if all_dated_with_debt else None
+    latest_any_deb = all_dated_with_debt[0][1] if all_dated_with_debt else None
+
+    bs_comp_deb = bs_comp.get("bilancio_debiti_totali")
+    if (
+        bs_comp_deb is not None
+        and float(bs_comp_deb) == 0.0
+        and metrics_years
+        and all(m.get("debiti") is None for m in metrics_years)
+    ):
+        # Contabilità semplificata / SP assente: total_debts=0.0 a DB non rappresenta debiti patrimoniali documentati
+        bs_comp_deb = None
+    bilancio_vs_serie_delta: Optional[float] = None
+    bilancio_vs_serie_mismatch = False
+    bilancio_periodo: Optional[str] = None
+    bilancio_periodo_pertinente = False
+    bilancio_deb_opt: Optional[float] = None
+
+    if bs_comp_deb is not None:
+        bilancio_deb_opt = round(float(bs_comp_deb), 2)
+        if latest_pertinent_yr is not None:
+            bilancio_periodo = str(latest_pertinent_yr)
+            bilancio_periodo_pertinente = latest_pertinent_yr >= (ref_year - 2)
+            if abs(bilancio_deb_opt - latest_pertinent_deb) > 1.00:
+                bilancio_vs_serie_delta = round(bilancio_deb_opt - latest_pertinent_deb, 2)
+                bilancio_vs_serie_mismatch = True
+        elif latest_any_yr is not None:
+            bilancio_periodo = str(latest_any_yr)
+            bilancio_periodo_pertinente = False
+            if abs(bilancio_deb_opt - latest_any_deb) > 1.00:
+                bilancio_vs_serie_delta = round(bilancio_deb_opt - latest_any_deb, 2)
+                bilancio_vs_serie_mismatch = True
+        else:
+            bilancio_periodo_pertinente = False
+    elif latest_pertinent_deb is not None and latest_pertinent_yr is not None:
+        bilancio_deb_opt = round(latest_pertinent_deb, 2)
+        bilancio_periodo = str(latest_pertinent_yr)
+        bilancio_periodo_pertinente = latest_pertinent_yr >= (ref_year - 2)
+    elif latest_any_deb is not None and latest_any_yr is not None:
+        bilancio_deb_opt = round(latest_any_deb, 2)
+        bilancio_periodo = str(latest_any_yr)
+        bilancio_periodo_pertinente = False
+
+    # 4. Debiti non scaduti documentati (fornitori/TFR/dipendenti/altri da bilancio, mai solo fallback aggregato)
+    forn_entries = list(buckets.get("fornitori_dipendenti") or [])
+    has_aggregate_only_fallback = any(
+        "dettaglio per natura assente" in str(e.get("description") or "").lower()
+        for e in forn_entries
+    )
+    bilancio_non_overdue_entries = sum(
+        float(e.get("amount") or 0.0)
+        for e in forn_entries
+        if "bilancio" in str(e.get("source") or "").lower()
+        and "dettaglio per natura assente" not in str(e.get("description") or "").lower()
+    )
+    has_documented_non_overdue_entries = any(
+        "bilancio" in str(e.get("source") or "").lower()
+        and "dettaglio per natura assente" not in str(e.get("description") or "").lower()
+        for e in forn_entries
+    )
+    bs_trib_expl = float((bs_comp.get("tributari_ader_vs_bilancio") or {}).get("bilancio") or 0.0)
+    if bs_trib_expl == 0.0:
+        bs_trib_expl = sum(
+            float(e.get("amount") or 0.0)
+            for e in (buckets.get("tributari_contributivi") or [])
+            if "bilancio" in str(e.get("source") or "").lower()
+        )
+    bs_bank_expl = float((bs_comp.get("bancari_cr_vs_bilancio") or {}).get("bilancio_banche") or 0.0)
+    if bs_bank_expl == 0.0:
+        bs_bank_expl = sum(
+            float(e.get("amount") or 0.0)
+            for e in (buckets.get("bancari_finanziari") or [])
+            if "bilancio" in str(e.get("source") or "").lower()
+        )
+    explained_bs_sum = round(bs_trib_expl + bs_bank_expl + bilancio_non_overdue_entries, 2)
+    missing_non_overdue_signal = any(
+        any(tok in str(ms).lower() for tok in ("non scadut", "partitario", "fornitor", "bilancio", "scadenzario"))
+        for ms in (debt_ledger.get("missing_sources_to_acquire") or [])
+    )
+
+    if isinstance(bs_comp.get("debiti_non_scaduti_documentati"), bool):
+        debiti_non_scaduti_documentati = bool(bs_comp["debiti_non_scaduti_documentati"]) and not missing_non_overdue_signal
+    else:
+        debiti_non_scaduti_documentati = bool(
+            bilancio_deb_opt is not None
+            and not has_aggregate_only_fallback
+            and not missing_non_overdue_signal
+            and (has_documented_non_overdue_entries or abs(explained_bs_sum - float(bilancio_deb_opt)) <= 1.00)
+            and (float(bilancio_deb_opt) > 0.0 or has_documented_non_overdue_entries or cassa_certe is None or float(cassa_certe) == 0.0)
+        )
+
+    if bs_comp.get("debiti_non_scaduti_eur") is not None:
+        debiti_non_scaduti_eur: Optional[float] = round(float(bs_comp["debiti_non_scaduti_eur"]), 2)
+    elif debiti_non_scaduti_documentati:
+        debiti_non_scaduti_eur = round(bilancio_non_overdue_entries, 2)
+    else:
+        debiti_non_scaduti_eur = None
+
+    # 5. Posizioni extrabilancio separate dal bilancio
+    cash_kinds = {"cassa", "piano_pagamento"}
     if bilancio_deb_opt is None:
-        for m in metrics_years:
-            if m.get("debiti") is not None:
-                bilancio_deb_opt = float(m["debiti"])
-                break
-
-    if bilancio_deb_opt is not None and cassa_certe is not None:
-        debiti_complessivi: Optional[float] = round(max(float(bilancio_deb_opt), float(cassa_certe)), 2)
-        delta_cassa_bilancio: Optional[float] = round(float(cassa_certe) - float(bilancio_deb_opt), 2)
-    elif bilancio_deb_opt is not None and ledger_state != "NON_VERIFICABILE_NULL":
-        debiti_complessivi = round(float(bilancio_deb_opt), 2)
-        delta_cassa_bilancio = None
-    elif cassa_certe is not None and ledger_state != "NON_VERIFICABILE_NULL":
-        # Solo cassa da fonti dirette (puo mancare la quota non scaduta/fornitori di bilancio!)
-        debiti_complessivi = round(float(cassa_certe), 2)
-        delta_cassa_bilancio = None
+        posizioni_extrabilancio: Optional[float] = round(float(cassa_certe), 2) if cassa_certe is not None else None
     else:
-        debiti_complessivi = None
-        delta_cassa_bilancio = None
+        extra_from_comp = max(
+            0.0,
+            float((bs_comp.get("tributari_ader_vs_bilancio") or {}).get("delta") or 0.0),
+        ) + max(
+            0.0,
+            float((bs_comp.get("bancari_cr_vs_bilancio") or {}).get("delta") or 0.0),
+        )
+        unmatched_external_cash = 0.0
+        for bname, blist in buckets.items():
+            if bname in {"coobbligazioni_garanzie", "contestate_eventuali_non_quantificate"}:
+                continue
+            for entry in blist or []:
+                if entry.get("exposure_kind") not in cash_kinds:
+                    continue
+                src_l = str(entry.get("source") or "").lower()
+                if "bilancio" in src_l:
+                    continue
+                amt_e = float(entry.get("amount") or 0.0)
+                if amt_e <= 0.0:
+                    continue
+                if "ader" in src_l:
+                    if "tributari_ader_vs_bilancio" not in bs_comp:
+                        unmatched_external_cash += amt_e
+                elif "centrale rischi" in src_l:
+                    if "bancari_cr_vs_bilancio" not in bs_comp:
+                        unmatched_external_cash += amt_e
+                else:
+                    unmatched_external_cash += amt_e
+        excess_cassa_over_bil = max(0.0, round(float(cassa_certe) - float(bilancio_deb_opt), 2)) if cassa_certe is not None else 0.0
+        posizioni_extrabilancio = round(max(excess_cassa_over_bil, extra_from_comp + unmatched_external_cash), 2)
 
-    # 4. Passivita contestate / sospese (escluse dal debito certo ma tracciate)
+    # 6. Passivita contestate / sospese e garanzie non escusse
     contestate_val = debt_totals.get("posizioni_contestate_sospese")
     if contestate_val is None and ext_bk.get("aer_sospeso_contestato") is not None:
         contestate_val = float(ext_bk["aer_sospeso_contestato"])
 
-    # 5. Garanzie non escusse / rischi di firma (separate dai debiti per cassa)
     garanzie_val = debt_totals.get("esposizioni_di_firma_e_garanzie")
     if garanzie_val is None and ext_bk.get("cr_garanzie_e_firma") is not None:
         garanzie_val = float(ext_bk["cr_garanzie_e_firma"])
 
-    # 6. Importi non riconciliati
+    # 7. Differenze non riconciliate (scostamenti in ENTRAMBE le direzioni)
     rif_cassa = float(debt_totals.get("posizioni_riferite_cassa") or 0.0)
     non_quant_cnt = int(debt_totals.get("posizioni_non_quantificate_count") or 0)
-    bilancio_understates_cassa = bool(delta_cassa_bilancio is not None and delta_cassa_bilancio > 1.00)
+    delta_cassa_bilancio: Optional[float] = (
+        round(float(cassa_certe) - float(bilancio_deb_opt), 2)
+        if (bilancio_deb_opt is not None and cassa_certe is not None)
+        else None
+    )
+    bilancio_ledger_mismatch = bool(delta_cassa_bilancio is not None and abs(delta_cassa_bilancio) > 1.00)
+    comp_deltas_unreconciled: list[str] = []
+    for comp_key in ("tributari_ader_vs_bilancio", "bancari_cr_vs_bilancio"):
+        comp_obj = bs_comp.get(comp_key)
+        if isinstance(comp_obj, dict) and comp_obj.get("delta") is not None:
+            if abs(float(comp_obj["delta"])) > 1.00:
+                comp_deltas_unreconciled.append(comp_key)
+
     has_unreconciled = bool(
         reconciliation_items
         or rif_cassa > 0.0
         or non_quant_cnt > 0
-        or bilancio_understates_cassa
+        or bilancio_ledger_mismatch
+        or bilancio_vs_serie_mismatch
+        or comp_deltas_unreconciled
+        or (bilancio_deb_opt is not None and (posizioni_extrabilancio or 0.0) > 1.00)
+    )
+    differenze_non_riconciliate = round(
+        max(
+            abs(delta_cassa_bilancio or 0.0) if bilancio_ledger_mismatch else 0.0,
+            abs(bilancio_vs_serie_delta or 0.0) if bilancio_vs_serie_mismatch else 0.0,
+            (posizioni_extrabilancio or 0.0) if (bilancio_deb_opt is not None and (posizioni_extrabilancio or 0.0) > 1.00) else 0.0,
+        ),
+        2,
     )
 
-    non_overdue_perimeter_documented = bilancio_deb_opt is not None
-    ricostruzione_affidabile = bool(
+    # 8. Indicatore provvisorio (max aggregati) vs riconciliazione documentata
+    riconciliazione_documentata = bool(
         ledger_state == "VERIFICATO"
+        and bilancio_deb_opt is not None
+        and bilancio_periodo_pertinente
+        and cassa_certe is not None
         and not has_unreconciled
-        and debiti_complessivi is not None
-        and non_overdue_perimeter_documented
+        and debiti_non_scaduti_documentati
+    )
+    ricostruzione_affidabile = riconciliazione_documentata
+
+    if bilancio_deb_opt is not None and cassa_certe is not None:
+        indicatore_provvisorio_max: Optional[float] = round(max(float(bilancio_deb_opt), float(cassa_certe)), 2)
+    elif bilancio_deb_opt is not None:
+        indicatore_provvisorio_max = round(float(bilancio_deb_opt), 2)
+    elif cassa_certe is not None and ledger_state != "NON_VERIFICABILE_NULL":
+        indicatore_provvisorio_max = round(float(cassa_certe), 2)
+    else:
+        indicatore_provvisorio_max = None
+
+    if riconciliazione_documentata:
+        debiti_complessivi_riconciliati: Optional[float] = round(float(bilancio_deb_opt), 2)
+        indicatore_provvisorio_stato = "RICONCILIATO_DOCUMENTATO"
+        indicatore_provvisorio_nota = (
+            "Aggregati bilancio e DebtLedger riconciliati in via documentata sul periodo pertinente "
+            "(perimetro debiti non scaduti documentato)."
+        )
+    elif indicatore_provvisorio_max is not None:
+        debiti_complessivi_riconciliati = None
+        indicatore_provvisorio_stato = "INDICATORE_PROVVISORIO_NON_RICONCILIATO"
+        indicatore_provvisorio_nota = (
+            "Valore massimo tra aggregati (bilancio/DebtLedger) esposto SOLO come indicatore provvisorio prudenziale: "
+            "NON costituisce riconciliazione definitiva né dimostra la permanenza sotto soglia € 500.000."
+        )
+    else:
+        debiti_complessivi_riconciliati = None
+        indicatore_provvisorio_stato = "NON_DETERMINABILE_NULL"
+        indicatore_provvisorio_nota = "Nessun aggregato debitorio documentato utilizzabile (NULL)."
+
+    # 9. Asimmetria probatoria art. 2 CCII: superamento certo della soglia vs dimostrazione sotto soglia
+    aer_doc = float(ext_bk["aer_netto_effettivo"]) if ext_bk.get("aer_netto_effettivo") is not None else sum(
+        float(e.get("amount") or 0.0)
+        for e in (buckets.get("tributari_contributivi") or [])
+        if e.get("exposure_kind") in cash_kinds
+        and e.get("evidence_level") == "documentata"
+        and "ader" in str(e.get("source") or "").lower()
+    )
+    cr_temp_status = str(debt_ledger.get("cr_temporal_status") or "")
+    cr_cassa_omog = 0.0
+    if cr_temp_status == "OMOGENEO" and cr_cassa_bk is not None:
+        cr_cassa_omog = float(cr_cassa_bk)
+    elif cr_temp_status not in ("NON_VERIFICABILE_NULL", "PERIODO_NON_ATTENDIBILE") and ext_bk.get("cr_cassa_effettiva") is not None:
+        cr_cassa_omog = float(ext_bk["cr_cassa_effettiva"])
+    doc_cassa_val = float(doc_cassa or 0.0) if ledger_state == "VERIFICATO" else 0.0
+
+    has_bilancio_external_conflict = bool(
+        bilancio_deb_opt is not None
+        and float(bilancio_deb_opt) <= debiti_max_eur
+        and (
+            aer_doc > debiti_max_eur
+            or cr_cassa_omog > debiti_max_eur
+            or doc_cassa_val > debiti_max_eur
+        )
+    )
+
+    superamento_soglia_500k_fonti: list[str] = []
+    if bilancio_deb_opt is not None and bilancio_periodo_pertinente and float(bilancio_deb_opt) > debiti_max_eur:
+        superamento_soglia_500k_fonti.append(
+            f"Debiti da bilancio periodo pertinente {bilancio_periodo or 'n/d'} (€ {float(bilancio_deb_opt):,.2f}) > € {debiti_max_eur:,.0f}"
+        )
+    for row in serie_annuale_debiti:
+        deb_yr = row.get("debiti_eur")
+        if row.get("pertinente") and deb_yr is not None and float(deb_yr) > debiti_max_eur:
+            msg_yr = f"Debiti da bilancio esercizio {row['year']} (€ {float(deb_yr):,.2f}) > € {debiti_max_eur:,.0f}"
+            if not (row["year"] == bilancio_periodo and bilancio_deb_opt is not None and float(bilancio_deb_opt) > debiti_max_eur):
+                superamento_soglia_500k_fonti.append(msg_yr)
+    if not has_bilancio_external_conflict:
+        if aer_doc > debiti_max_eur:
+            superamento_soglia_500k_fonti.append(
+                f"Debito tributario/contributivo documentato AdER (€ {aer_doc:,.2f}) > € {debiti_max_eur:,.0f}"
+            )
+        if cr_cassa_omog > debiti_max_eur:
+            superamento_soglia_500k_fonti.append(
+                f"Esposizione bancaria CR per cassa omogenea (€ {cr_cassa_omog:,.2f}) > € {debiti_max_eur:,.0f}"
+            )
+        if not superamento_soglia_500k_fonti and ledger_state == "VERIFICATO" and doc_cassa is not None and float(doc_cassa) > debiti_max_eur:
+            superamento_soglia_500k_fonti.append(
+                f"Massa debitoria documentata per cassa verificata (€ {float(doc_cassa):,.2f}) > € {debiti_max_eur:,.0f}"
+            )
+
+    superamento_soglia_500k_certo = bool(superamento_soglia_500k_fonti)
+    contested_pushes_over_500k = bool(
+        debiti_complessivi_riconciliati is not None
+        and contestate_val is not None
+        and (float(debiti_complessivi_riconciliati) + float(contestate_val)) > debiti_max_eur
+    )
+    dimostrazione_sotto_soglia_500k = bool(
+        ricostruzione_affidabile
+        and debiti_complessivi_riconciliati is not None
+        and float(debiti_complessivi_riconciliati) <= debiti_max_eur
+        and not superamento_soglia_500k_certo
+        and not contested_pushes_over_500k
     )
 
     return {
+        "debiti_da_bilancio_eur": bilancio_deb_opt,
+        "debiti_da_bilancio_periodo": bilancio_periodo,
+        "debiti_da_bilancio_periodo_pertinente": bilancio_periodo_pertinente,
+        "debiti_da_bilancio_serie_annuale": serie_annuale_debiti,
+        "posizioni_extrabilancio_eur": posizioni_extrabilancio,
+        "esposizioni_bancarie_eur": esp_bancarie,
+        "esposizioni_finanziarie_per_cassa_eur": esp_bancarie,
+        "debiti_tributari_contributivi_eur": deb_trib_contrib,
+        "debiti_non_scaduti_eur": debiti_non_scaduti_eur,
+        "debiti_non_scaduti_documentati": debiti_non_scaduti_documentati,
+        "differenze_non_riconciliate_eur": differenze_non_riconciliate,
+        "indicatore_provvisorio_max_aggregati_eur": indicatore_provvisorio_max,
+        "indicatore_provvisorio_stato": indicatore_provvisorio_stato,
+        "indicatore_provvisorio_nota": indicatore_provvisorio_nota,
         "massa_debitoria_documentata_eur": doc_cassa,
-        "esposizioni_finanziarie_per_cassa_eur": esp_finanziarie,
-        "debiti_complessivi_anche_non_scaduti_eur": debiti_complessivi,
+        "debiti_complessivi_anche_non_scaduti_eur": debiti_complessivi_riconciliati,
         "passivita_contestate_eur": round(float(contestate_val), 2) if contestate_val is not None else None,
         "garanzie_non_escusse_eur": round(float(garanzie_val), 2) if garanzie_val is not None else None,
         "importi_non_riconciliati": {
@@ -486,9 +799,17 @@ def _inspect_total_debt_perimeter(
             "posizioni_riferite_cassa_eur": round(rif_cassa, 2),
             "posizioni_non_quantificate_count": non_quant_cnt,
             "delta_cassa_vs_bilancio_eur": delta_cassa_bilancio,
+            "bilancio_vs_serie_delta_eur": bilancio_vs_serie_delta,
+            "component_deltas_unreconciled": comp_deltas_unreconciled,
+            "differenze_non_riconciliate_eur": differenze_non_riconciliate,
             "has_unreconciled_amounts": has_unreconciled,
         },
-        "non_overdue_debt_perimeter_documented": non_overdue_perimeter_documented,
+        "superamento_soglia_500k_certo": superamento_soglia_500k_certo,
+        "superamento_soglia_500k_fonti": superamento_soglia_500k_fonti,
+        "dimostrazione_sotto_soglia_500k": dimostrazione_sotto_soglia_500k,
+        "has_bilancio_external_conflict": has_bilancio_external_conflict,
+        "contested_pushes_over_500k": contested_pushes_over_500k,
+        "non_overdue_debt_perimeter_documented": debiti_non_scaduti_documentati,
         "debiti_complessivi_ricostruzione_affidabile": ricostruzione_affidabile,
     }
 
@@ -521,13 +842,9 @@ def _inspect_dimensional_contract(
             if deb is not None and float(deb) > debiti_max_eur:
                 exceeded_reasons.append(f"Esercizio {yr}: debiti={float(deb):,.2f} > {debiti_max_eur:,.0f}")
 
-    tot_deb_comp = debt_perimeter.get("debiti_complessivi_anche_non_scaduti_eur")
-    if tot_deb_comp is not None and float(tot_deb_comp) > debiti_max_eur:
-        # Verifica che non sia gia solo conflitto bilancio vs fonte esterna rilevato dal classificatore
-        if classification.ccii_size_qualification != "non_determinabile":
-            exceeded_reasons.append(
-                f"Debiti complessivi anche non scaduti (€ {float(tot_deb_comp):,.2f}) > soglia € {debiti_max_eur:,.0f}"
-            )
+    if debt_perimeter.get("superamento_soglia_500k_certo") and not debt_perimeter.get("has_bilancio_external_conflict"):
+        for src_reason in debt_perimeter.get("superamento_soglia_500k_fonti") or []:
+            exceeded_reasons.append(src_reason)
 
     ext_bk = getattr(classification, "ccii_external_breakdown", None) or {}
     if classification.ccii_size_qualification == "non_minore":
@@ -553,14 +870,15 @@ def _inspect_dimensional_contract(
     exercises_verified = bool((len(metrics_years) >= 3 or young_under_3_years) and all_years_complete)
 
     size_qual = classification.ccii_size_qualification
-    deb_reliable = bool(debt_perimeter.get("debiti_complessivi_ricostruzione_affidabile"))
-    deb_under_500k = tot_deb_comp is not None and float(tot_deb_comp) <= debiti_max_eur
+    superamento_certo = bool(debt_perimeter.get("superamento_soglia_500k_certo"))
+    has_conflict = bool(debt_perimeter.get("has_bilancio_external_conflict"))
+    dimostrazione_sotto_500k = bool(debt_perimeter.get("dimostrazione_sotto_soglia_500k"))
 
-    if size_qual == "non_determinabile":
-        effective_size_qual = "non_determinabile"
-    elif size_qual == "non_minore" and exceeded_reasons:
+    if (size_qual == "non_minore" and exceeded_reasons) or (superamento_certo and not has_conflict):
         effective_size_qual = "non_minore"
-    elif size_qual == "impresa_minore" and exercises_verified and deb_reliable and deb_under_500k:
+    elif size_qual == "non_determinabile":
+        effective_size_qual = "non_determinabile"
+    elif size_qual == "impresa_minore" and exercises_verified and dimostrazione_sotto_500k and not exceeded_reasons:
         effective_size_qual = "impresa_minore"
     else:
         effective_size_qual = "non_determinabile"
@@ -573,6 +891,8 @@ def _inspect_dimensional_contract(
         "young_company_under_3_years": young_under_3_years,
         "exercises_verified": exercises_verified,
         "exceeded_reasons": exceeded_reasons,
+        "superamento_soglia_500k_certo": superamento_certo,
+        "dimostrazione_sotto_soglia_500k": dimostrazione_sotto_500k,
         "certified_minor": effective_size_qual == "impresa_minore",
         "confirmed_non_minor": effective_size_qual == "non_minore",
     }
@@ -753,7 +1073,7 @@ def evaluate_ccii_matrix(
     missing_sources = list(debt_ledger.get("missing_sources_to_acquire") or [])
     reconciliation_items = list(debt_ledger.get("reconciliation_required") or [])
     fiscal_buckets = _classify_fiscal_debt_buckets(debt_ledger)
-    debt_perimeter = _inspect_total_debt_perimeter(classification, debt_ledger)
+    debt_perimeter = _inspect_total_debt_perimeter(classification, debt_ledger, assessment_date=eval_date)
     debt_mass_verified = ledger_state == "VERIFICATO"
     dim_contract = _inspect_dimensional_contract(classification, debt_perimeter)
     size_qual = dim_contract["effective_size_qualification"]
@@ -883,34 +1203,52 @@ def evaluate_ccii_matrix(
                 mdocs.append("Bilanci/dichiarazioni dei 3 esercizi antecedenti o visura data costituzione (< 3 anni).")
 
             deb_tot_eur = debt_perimeter["debiti_complessivi_anche_non_scaduti_eur"]
-            esp_fin_eur = debt_perimeter["esposizioni_finanziarie_per_cassa_eur"]
+            prov_max_eur = debt_perimeter["indicatore_provvisorio_max_aggregati_eur"]
+            esp_fin_eur = debt_perimeter["esposizioni_bancarie_eur"]
             cont_eur = debt_perimeter["passivita_contestate_eur"]
             gar_eur = debt_perimeter["garanzie_non_escusse_eur"]
             non_ric = debt_perimeter["importi_non_riconciliati"]
 
             if debt_perimeter["debiti_complessivi_ricostruzione_affidabile"] and deb_tot_eur is not None:
                 sat.append(
-                    f"Debiti complessivi (anche non scaduti) ricostruiti in via affidabile pari a € {deb_tot_eur:,.2f} "
-                    f"(esposizioni finanziarie per cassa distinte: € {(esp_fin_eur or 0.0):,.2f})."
+                    f"Debiti complessivi (anche non scaduti) riconciliati in via documentata pari a € {deb_tot_eur:,.2f} "
+                    f"(periodo bilancio {debt_perimeter['debiti_da_bilancio_periodo']}; esposizioni bancarie distinte: "
+                    f"€ {(esp_fin_eur or 0.0):,.2f}; tributari/contributivi: € {(debt_perimeter['debiti_tributari_contributivi_eur'] or 0.0):,.2f})."
                 )
-            elif deb_tot_eur is not None:
+            elif debt_perimeter["superamento_soglia_500k_certo"]:
+                if prov_max_eur is not None:
+                    miss.append(
+                        f"Superamento certo della soglia € 500.000 su fonte documentata anche in assenza di ricostruzione completa "
+                        f"(indicatore provvisorio aggregati: € {prov_max_eur:,.2f})."
+                    )
+            elif prov_max_eur is not None:
                 indet.append(
-                    f"Perimetro dei debiti complessivi (anche non scaduti) pari a € {deb_tot_eur:,.2f} NON certificabile "
-                    f"(stato DebtLedger={ledger_state}, perimetro non scaduti documentato="
-                    f"{debt_perimeter['non_overdue_debt_perimeter_documented']}, "
-                    f"importi non riconciliati={non_ric['has_unreconciled_amounts']})."
+                    f"Indicatore provvisorio (max aggregati non riconciliato) pari a € {prov_max_eur:,.2f} — "
+                    f"NON costituisce riconciliazione definitiva né dimostra la permanenza sotto € 500.000 "
+                    f"(stato DebtLedger={ledger_state}, periodo_pertinente={debt_perimeter['debiti_da_bilancio_periodo_pertinente']} "
+                    f"[{debt_perimeter['debiti_da_bilancio_periodo']}], debiti_non_scaduti_documentati="
+                    f"{debt_perimeter['debiti_non_scaduti_documentati']}, differenze_non_riconciliate="
+                    f"€ {debt_perimeter['differenze_non_riconciliate_eur']:,.2f})."
                 )
                 mdocs.extend(missing_sources)
-                if not debt_perimeter["non_overdue_debt_perimeter_documented"]:
+                if not debt_perimeter["debiti_non_scaduti_documentati"]:
                     mdocs.append("Situazione patrimoniale / partitario debiti complessivi (anche non scaduti verso fornitori e terzi).")
+                if not debt_perimeter["debiti_da_bilancio_periodo_pertinente"]:
+                    mdocs.append("Bilancio annuale chiuso relativo al periodo giuridicamente pertinente ex art. 2 CCII.")
             else:
                 indet.append("Ammontare dei debiti complessivi (anche non scaduti) non determinabile (NULL).")
                 mdocs.extend(missing_sources)
 
             if cont_eur is not None and cont_eur > 0:
-                indet.append(
-                    f"Presenti passività contestate/sospese per € {cont_eur:,.2f} (escluse dal debito certo ma da verificare per eventuale impatto su soglia € 500k)."
-                )
+                if debt_perimeter.get("contested_pushes_over_500k"):
+                    indet.append(
+                        f"Passività contestate/sospese per € {cont_eur:,.2f} possono portare il totale oltre € 500.000: "
+                        "impossibile certificare la qualifica di impresa minore."
+                    )
+                else:
+                    indet.append(
+                        f"Presenti passività contestate/sospese per € {cont_eur:,.2f} (escluse dal debito certo ma da verificare per eventuale impatto su soglia € 500k)."
+                    )
             if gar_eur is not None and gar_eur > 0:
                 sat.append(
                     f"Garanzie non escusse / rischi di firma (€ {gar_eur:,.2f}) mantenute distinte dal debito complessivo art. 2 CCII."

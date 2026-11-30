@@ -124,19 +124,66 @@ def _ledger(
     reconciliation_required: list[dict] | None = None,
     include_balance_debts: bool = True,
 ) -> dict:
-    t_entries = trib_entries if trib_entries is not None else [
-        {
-            "source": "AdER",
-            "creditor": "Agenzia delle Entrate-Riscossione",
-            "description": "Cartella IRAP/IVA (erariale)",
-            "amount": 180000.0,
-            "exposure_kind": "cassa",
-            "evidence_level": "documentata",
-            "status": "attivo",
+    if trib_entries is not None:
+        t_entries = trib_entries
+        trib_tot = round(sum(float(e.get("amount") or 0.0) for e in t_entries), 2)
+        bank_tot = round(max(0.0, float(cassa_certe) - trib_tot), 2) if cassa_certe is not None else 0.0
+        forn_entries: list[dict] = []
+        forn_tot = 0.0
+        bs_comp = (
+            {"bilancio_debiti_totali": cassa_certe}
+            if (include_balance_debts and cassa_certe is not None and stato_dato == "VERIFICATO")
+            else {}
+        )
+    elif cassa_certe is not None and include_balance_debts and stato_dato == "VERIFICATO":
+        trib_tot = round(float(cassa_certe) * 0.30, 2)
+        bank_tot = round(float(cassa_certe) * 0.40, 2)
+        forn_tot = round(float(cassa_certe) - trib_tot - bank_tot, 2)
+        t_entries = [
+            {
+                "source": "AdER",
+                "creditor": "Agenzia delle Entrate-Riscossione",
+                "description": "Cartella IRAP/IVA (erariale)",
+                "amount": trib_tot,
+                "exposure_kind": "cassa",
+                "evidence_level": "documentata",
+                "status": "attivo",
+            }
+        ]
+        forn_entries = [
+            {
+                "source": "Bilancio (2025)",
+                "creditor": "Fornitori",
+                "description": "Debiti verso fornitori (SP / debiti per natura)",
+                "amount": forn_tot,
+                "exposure_kind": "cassa",
+                "evidence_level": "documentata",
+                "status": "attivo",
+            }
+        ]
+        bs_comp = {
+            "bilancio_debiti_totali": cassa_certe,
+            "tributari_ader_vs_bilancio": {"ader_netto": trib_tot, "bilancio": trib_tot, "delta": 0.0},
+            "bancari_cr_vs_bilancio": {"cr_cassa": bank_tot, "bilancio_banche": bank_tot, "delta": 0.0},
         }
-    ]
-    trib_tot = round(sum(float(e.get("amount") or 0.0) for e in t_entries), 2)
-    bank_tot = round(max(0.0, float(cassa_certe) - trib_tot), 2) if cassa_certe is not None else 0.0
+    else:
+        t_entries = [
+            {
+                "source": "AdER",
+                "creditor": "Agenzia delle Entrate-Riscossione",
+                "description": "Cartella IRAP/IVA (erariale)",
+                "amount": 180000.0,
+                "exposure_kind": "cassa",
+                "evidence_level": "documentata",
+                "status": "attivo",
+            }
+        ]
+        trib_tot = 180000.0
+        bank_tot = round(max(0.0, float(cassa_certe) - trib_tot), 2) if cassa_certe is not None else 0.0
+        forn_entries = []
+        forn_tot = 0.0
+        bs_comp = {}
+
     return {
         "stato_dato": stato_dato,
         "riconciliazione_necessaria": bool(reconciliation_required),
@@ -152,7 +199,7 @@ def _ledger(
         "buckets": {
             "tributari_contributivi": t_entries,
             "bancari_finanziari": [],
-            "fornitori_dipendenti": [],
+            "fornitori_dipendenti": forn_entries,
             "coobbligazioni_garanzie": [],
             "cessioni_credito": [],
             "contestate_eventuali_non_quantificate": [],
@@ -161,7 +208,7 @@ def _ledger(
         "bucket_totals": {
             "tributari_contributivi": trib_tot,
             "bancari_finanziari": bank_tot,
-            "fornitori_dipendenti": 0.0,
+            "fornitori_dipendenti": forn_tot,
             "coobbligazioni_garanzie": 0.0,
             "cessioni_credito": 0.0,
             "contestate_eventuali_non_quantificate": 0.0,
@@ -177,11 +224,7 @@ def _ledger(
             "posizioni_documentate_cassa": cassa_certe,
             "posizioni_riferite_cassa": 0.0 if cassa_certe is not None else None,
         },
-        "balance_sheet_comparison": (
-            {"bilancio_debiti_totali": cassa_certe}
-            if (include_balance_debts and cassa_certe is not None and stato_dato == "VERIFICATO")
-            else {}
-        ),
+        "balance_sheet_comparison": bs_comp,
     }
 
 
@@ -322,7 +365,7 @@ def test_05_srl_sotto_soglia_invarianza_protocollo_b():
     res = evaluate_ccii_matrix(
         _cls(legal_form="societa_capitali_srl", regime="ordinaria", size="impresa_minore"),
         _gate0(legal_form="societa_capitali_srl", regime="ordinaria", protocol="B"),
-        _ledger(stato_dato="VERIFICATO", cassa_certe=220000.0),
+        _ledger(stato_dato="VERIFICATO", cassa_certe=180000.0),
         _formula(esma_compliant=True),
         assessment_date="2026-11-27",
         procedural_facts=facts,
