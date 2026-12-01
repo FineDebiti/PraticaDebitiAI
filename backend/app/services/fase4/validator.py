@@ -170,6 +170,7 @@ def validate_qwen_output(
         "limits_and_reconciliation": 0,
         "narrative_amounts": 0,
         "narrative_clauses": 0,
+        "narrative_legal_checks": 0,
     }
 
     _scan_non_finite_numbers(raw_payload, "", violations)
@@ -501,6 +502,7 @@ def validate_qwen_output(
     violations.extend(narr_violations)
     checks_summary["narrative_amounts"] = narr_stats["narrative_amounts"]
     checks_summary["narrative_clauses"] = narr_stats["narrative_clauses"]
+    checks_summary["narrative_legal_checks"] = narr_stats["narrative_legal_checks"]
 
     is_valid = len(violations) == 0
     return (parsed if is_valid else None), ValidationReport(

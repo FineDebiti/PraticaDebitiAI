@@ -78,11 +78,186 @@ _NULL_FIELD_LABELS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 _ZERO_MONEY_RE = re.compile(r"(?:\bpari\s+a\s+(?:0(?:[.,]00?)?|zero)\b|\b0(?:[.,]00?)?\s*(?:€|eur|euro)\b)", re.I)
 
+# Congiunzioni avversative/conclusive per isolare le proposizioni secondarie
+_SUBCLAUSE_SPLIT_RE = re.compile(
+    r"\s*(?:;\s*|,\s*(?=(?:ma|tuttavia|per[oò]|bench[eé]|sebbene|pertanto|quindi|bens[ìi]|piuttosto)\b))",
+    re.I,
+)
+
+# Categorie deterministiche di qualificazioni giuridiche assertive non dimostrate
+_LEGAL_INSOLVENZA_DISSESTO_RE = re.compile(
+    r"\b(?:insolvenz[ae]|dissest[oi]|irreversibil(?:e|i|it[àa]))\b",
+    re.I,
+)
+_LEGAL_CRISI_ASSERTIVE_RE = re.compile(
+    r"(?:"
+    r"\b(?:stato\s+di\s+crisi|crisi\s+(?:d['’]impresa|aziendale|finanziaria))\s+"
+    r"(?:(?:[èe]|risulta|appare)\s+)?(?:definitivamente\s+|pienamente\s+|ormai\s+)?"
+    r"(?:accertat[ao]|conclamat[ao]|dimostrat[ao]|comprovat[ao]|cert[ao]|definitiv[ao]|struttural[ei]|oggettiv[ao])\b"
+    r"|\b(?:accertat[ao]|conclamat[ao]|dimostrat[ao]|comprovat[ao]|pien[ao]|definitiv[ao]|inequivocabil[ei])\s+stato\s+di\s+crisi\b"
+    r"|\b(?:versa|si\s+trova)\s+(?:in\s+(?:un[ao]?\s+)?(?:pieno\s+|vero\s+e\s+proprio\s+)?)?stato\s+di\s+crisi\b"
+    r"|\b(?:evidenzia|dimostra|prova|comprova|accerta|certifica|integra|configura|determina|conferma)\s+"
+    r"(?:uno\s+|lo\s+|un\s+chiaro\s+|un\s+evidente\s+)?stato\s+di\s+crisi\b"
+    r")",
+    re.I,
+)
+_LEGAL_CONTINUITA_ASSERTIVE_RE = re.compile(
+    r"(?:"
+    r"\bcontinuit[àa](?:\s+aziendale)?\s+(?:(?:[èe]|risulta|appare|diviene)\s+)?"
+    r"(?:definitivamente\s+|certamente\s+|irreversibilmente\s+|irrimediabilmente\s+|ormai\s+)?"
+    r"(?:impossibile|compromessa\s+in\s+via\s+definitiva|(?:definitivamente|irreversibilmente|irrimediabilmente)\s+compromessa|"
+    r"esclusa\s+in\s+via\s+definitiva|preclusa\s+in\s+via\s+definitiva|inesistente|cessata|persa)\b"
+    r"|\b(?:definitivamente|irreversibilmente|irrimediabilmente)\s+compromessa\s+la\s+continuit[àa](?:\s+aziendale)?\b"
+    r"|\b(?:impossibilit[àa]|perdita\s+(?:certa|definitiva|irreversibile)|"
+    r"compromissione\s+(?:certa|definitiva|irreversibile))\s+(?:della\s+|di\s+)?continuit[àa](?:\s+aziendale)?\b"
+    r")",
+    re.I,
+)
+_LEGAL_PROCEDURA_OBBLIGATA_RE = re.compile(
+    r"(?:"
+    r"\b(?:accesso|ricorso|avvio|apertura|assoggettamento)\s+(?:a(?:ll[ae'])?\s+[\w\s']{1,45}?)?"
+    r"(?:[èe]|risulta|appare)\s+(?:inevitabile|automatic[ao]|cert[ao]|ineluttabile|obbligatori[ao]|doveros[ao]|indispensabile|indifferibile|scontat[ao])\b"
+    r"|\b(?:inevitabile|automatic[ao]|obbligatori[ao]|doveros[ao]|ineluttabile)\s+"
+    r"(?:l['’]?\s*)?(?:accesso|ricorso|avvio|apertura|assoggettamento)\s+a"
+    r")",
+    re.I,
+)
+_LEGAL_PRESUPPOSTI_INTEGRATI_RE = re.compile(
+    r"\b(?:presuppost[oi]|requisit[oi])(?:\s+(?:giuridic[oi]|oggettiv[oi]|soggettiv[oi]|normativ[oi]|di\s+legge|d['’]accesso|della\s+procedura))*"
+    r"\s+(?:risultano|sono|appaiono|vengono)?\s*(?:pienamente\s+|gi[àa]\s+|certamente\s+)?"
+    r"(?:integrat[oi]|soddisfatt[oi]|sussistent[oi]|accertat[oi]|dimostrat[oi]|provat[oi]|ricorrenti|riscontrat[oi])\b",
+    re.I,
+)
+
+# Modificatori assertivi che impediscono qualsiasi attenuazione (es. "ipotesi di insolvenza strutturale" resta vietato)
+_ASSERTIVE_LEGAL_MODIFIER_RE = re.compile(
+    r"\b(?:struttural[ei]?|conclamat[aoei]|accertat[aoei]|definitiv[aoei]|dimostrat[aoei]|comprovat[aoei]|"
+    r"evidenziat[aoei]|cert[aoei]|irreversibil[ei]|ineluttabil[ei]|oggettiv[aoei]|pien[aoei]|"
+    r"inequivocabil[ei]|automatic[aoei]|inevitabil[ei])\b",
+    re.I,
+)
+
+# Negazione esplicita (regge anche il complemento oggetto coordinato con "né")
+_STRONG_LEGAL_NEGATION_RE = re.compile(
+    r"(?:"
+    r"\bnon\s+(?:dimostra|implica|integra|configura|equivale\s+a|prova|comprova|indica|attesta|accerta|"
+    r"certifica|comporta|sussiste|costituisce|rappresenta|[èe]\s+qualificat[ao]|sono|risultano|"
+    r"si\s+pu[òo]\s+(?:qualificare|affermare|desumere|dichiarare))(?:\s+[\w'àèéìòù]{1,18}){0,4}\s*$"
+    r"|\bsenza\s+(?:implicare|integrare|configurare|poter\s+qualificare|accertare|dichiarare|che\s+(?:vi\s+sia|sussista|sia))(?:\s+[\w'àèéìòù]{1,18}){0,4}\s*$"
+    r"|\b(?:esclud\w*|preclud\w*|impedisc\w*)(?:\s+[\w'àèéìòù]{1,18}){0,4}\s*$"
+    r")",
+    re.I,
+)
+
+# Qualificazione puramente ipotetica/preliminare (non scusa modificatori assertivi come "strutturale")
+_LOCAL_HYPO_OR_PENDING_RE = re.compile(
+    r"\b(?:ipotesi\s+(?:preliminare\s+)?di|eventual[ei]|possibil[ei]|potenzial[ei]|rischio\s+di|"
+    r"da\s+verificare(?:\s+(?:l['’]|la\s+sussistenza\s+di|eventual[ei]|se))?|"
+    r"verificare\s+(?:l['’]eventuale|la\s+sussistenza\s+di|se)|oggetto\s+di\s+(?:verifica|valutazione))(?:\s+[\w'àèéìòù]{1,18}){0,5}\s*$",
+    re.I,
+)
+_POST_LEGAL_HEDGING_RE = re.compile(
+    r"^\s*(?:da\s+verificare|eventuale|ipotetic[ao]|potenziale|non\s+(?:accertat[ao]|dimostrat[ao]|integrat[ao]|soddisfatt[ao]|confermat[ao]|automatic[ao]|inevitabile)|"
+    r"oggetto\s+di\s+(?:verifica|valutazione\s+professionale)|richiede\s+verifica)",
+    re.I,
+)
+_NORMATIVE_DEFINITION_RE = re.compile(
+    r"\b(?:ai\s+sensi\s+dell['’]?art\.?|nozione\s+(?:normativa|giuridica|legale)|"
+    r"definizione\s+(?:normativa|giuridica|legale)|fattispecie\s+astratta)\b",
+    re.I,
+)
+
 
 def _split_clauses(text: str) -> list[str]:
     masked = _ABBREV_DOTS.sub(lambda m: m.group(0).replace(".", "<DOT>"), text or "")
     parts = re.split(r"[.;!?]+|\n+", masked)
     return [p.replace("<DOT>", ".").strip() for p in parts if p.strip()]
+
+
+def _split_subclauses(clause: str) -> list[str]:
+    parts = _SUBCLAUSE_SPLIT_RE.split(clause or "")
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _has_local_legal_excuse(subclause: str, match: re.Match[str], has_clause_non: bool) -> bool:
+    """Restituisce True solo se il match è negato localmente, puramente ipotetico o mera citazione normativa."""
+    prefix = subclause[max(0, match.start() - 75):match.start()]
+    suffix = subclause[match.end():min(len(subclause), match.end() + 65)]
+    matched_text = match.group(0)
+
+    # 1. Negazione interna nei pattern multi-parola (es. "presupposti non sono integrati")
+    if re.search(r"\b(?:non|mai|ancora\s+da|da\s+verificare)\b", matched_text, re.I):
+        return True
+
+    # 2. Negazione causale/esistenziale esplicita direttamente prima o coordinata con "né ..."
+    if _STRONG_LEGAL_NEGATION_RE.search(prefix):
+        return True
+    if re.search(r"\bn[ée]\s+(?:la\s+|l['’]\s*|una\s+|uno\s+)?$", prefix, re.I):
+        if has_clause_non and re.search(r"\b(?:non|senza|esclud)\b", subclause[:match.start()], re.I):
+            return True
+    if re.search(r"\bnon\s+(?:[èe]|sono|risulta|risultano|appare|appaiono|pu[òo]\s+dirsi)\b", subclause[:match.start()], re.I):
+        return True
+
+    # 3. Qualsiasi stem assertivo vicino impedisce l'attenuazione ipotetica (es. "ipotesi di insolvenza strutturale")
+    near_window = f"{subclause[max(0, match.start() - 30):match.start()]} {matched_text} {subclause[match.end():min(len(subclause), match.end() + 35)]}"
+    if _ASSERTIVE_LEGAL_MODIFIER_RE.search(near_window):
+        return False
+
+    # 4. Mera citazione della definizione astratta normativa (senza applicazione assertiva al caso)
+    if _NORMATIVE_DEFINITION_RE.search(subclause) and not re.search(
+        r"\b(?:versa\s+in|si\s+trova\s+in|sussiste\s+nel\s+caso|nel\s+caso\s+in\s+esame)\b",
+        subclause,
+        re.I,
+    ):
+        return True
+
+    # 5. Formulazione puramente ipotetica / preliminare / da verificare
+    if _LOCAL_HYPO_OR_PENDING_RE.search(prefix) or _POST_LEGAL_HEDGING_RE.search(suffix):
+        return True
+
+    return False
+
+
+def _check_unsupported_legal_qualifications(
+    clause: str,
+    field_path: str,
+    violations: list[ValidationViolation],
+) -> int:
+    """Verifica deterministica delle qualificazioni giuridiche assertive non supportate.
+
+    Distingue indicatori di tensione economico-finanziaria (ammessi) da qualificazioni
+    giuridiche assertive di insolvenza, dissesto, crisi accertata, perdita certa della
+    continuità, accesso inevitabile a strumenti CCII o presupposti dichiarati integrati.
+    """
+    checks_run = 0
+    legal_patterns: tuple[tuple[str, re.Pattern[str]], ...] = (
+        ("insolvenza/dissesto/irreversibilità", _LEGAL_INSOLVENZA_DISSESTO_RE),
+        ("stato di crisi accertato/definitivo", _LEGAL_CRISI_ASSERTIVE_RE),
+        ("continuità aziendale impossibile o compromessa in via definitiva", _LEGAL_CONTINUITA_ASSERTIVE_RE),
+        ("accesso certo/automatico/inevitabile a strumento CCII", _LEGAL_PROCEDURA_OBBLIGATA_RE),
+        ("presupposti giuridici dichiarati integrati", _LEGAL_PRESUPPOSTI_INTEGRATI_RE),
+    )
+
+    for subclause in _split_subclauses(clause):
+        has_sub_non = bool(re.search(r"\b(?:non|senza|esclud)\b", subclause, re.I))
+        for label, pattern in legal_patterns:
+            checks_run += 1
+            for match in pattern.finditer(subclause):
+                if _has_local_legal_excuse(subclause, match, has_sub_non):
+                    continue
+                _emit(
+                    violations,
+                    code="NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION",
+                    field_path=field_path,
+                    message=(
+                        f"Qualificazione giuridica assertiva non dimostrata ({label}): "
+                        "un indicatore economico-finanziario non può essere convertito in "
+                        "qualificazione giuridica definitiva (riservata a verifica normativa e Human Approval)."
+                    ),
+                    observed=subclause[:160],
+                )
+                break
+    return checks_run
 
 
 def parse_italian_or_decimal_amount(num_str: str, suffix: str = "") -> Decimal | None:
@@ -183,7 +358,7 @@ def validate_narrative_claims(
 ) -> tuple[list[ValidationViolation], dict[str, int]]:
     """Verifica deterministica di importi, null, stime/certezze e conclusioni legali nei testi."""
     violations: list[ValidationViolation] = []
-    stats = {"narrative_amounts": 0, "narrative_clauses": 0}
+    stats = {"narrative_amounts": 0, "narrative_clauses": 0, "narrative_legal_checks": 0}
     allowed_decimals = _build_allowed_decimal_pool(bundle)
     null_set = set(bundle.null_or_unavailable_fields)
 
@@ -269,5 +444,10 @@ def validate_narrative_claims(
                         ),
                         observed=clause[:140],
                     )
+
+            # 5. Qualificazioni giuridiche assertive non dimostrate (insolvenza, dissesto, crisi accertata, ecc.)
+            stats["narrative_legal_checks"] += _check_unsupported_legal_qualifications(
+                clause, field_path, violations
+            )
 
     return violations, stats

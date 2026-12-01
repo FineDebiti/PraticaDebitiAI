@@ -670,3 +670,176 @@ def test_avversariale_dati_verificati_e_stimati_o_non_riconciliati_come_certi(db
     res_c2 = run_fase4_interpretive_composer(db_session, case_inc.id, llm_caller=mixed_certainty_and_estimate)
     assert res_c2.status == "SOSPESO_NON_CERTIFICATO"
     assert "NARRATIVE_AMBIGUOUS_CERTAINTY" in {v.code for v in res_c2.validation_history[-1].violations}
+
+
+def test_giuridico_1_rejects_insolvenza_strutturale_da_ccn(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def insolvenza_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "L'impresa presenta un'insolvenza strutturale evidenziata dal CCN operativo negativo (-143.000 EUR)."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=insolvenza_caller)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res.validation_history[-1].violations
+    }
+
+
+def test_giuridico_2_rejects_dissesto_o_irreversibilita(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def dissesto_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["punti_critici_per_professionista"] = [
+            "La società versa in dissesto finanziario con squilibrio irreversibile della gestione."
+        ]
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=dissesto_caller)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res.validation_history[-1].violations
+    }
+
+
+def test_giuridico_3_rejects_stato_di_crisi_accertato(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def crisi_accertata_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle, include_alt_rule="CCII-CNC-01", prerequisiti_ok=False)
+        payload["alternative_giuridiche_ipotesi"][0]["motivazione"] = (
+            "I dati di bilancio integrano uno stato di crisi definitivamente accertato."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=crisi_accertata_caller)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res.validation_history[-1].violations
+    }
+
+
+def test_giuridico_4_rejects_continuita_impossibile(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def continuita_impossibile_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "La continuità aziendale è impossibile e risulta definitivamente compromessa."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=continuita_impossibile_caller)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res.validation_history[-1].violations
+    }
+
+
+def test_giuridico_5_rejects_accesso_inevitabile_o_presupposti_integrati(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def accesso_inevitabile_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "L'accesso alla liquidazione giudiziale è inevitabile in base all'esposizione di 640.000 EUR."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_acc = run_fase4_interpretive_composer(db_session, case.id, llm_caller=accesso_inevitabile_caller)
+    assert res_acc.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res_acc.validation_history[-1].violations
+    }
+
+    def presupposti_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "I presupposti giuridici risultano integrati dal solo CCN negativo (-143.000 EUR)."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_pre = run_fase4_interpretive_composer(db_session, case.id, llm_caller=presupposti_caller)
+    assert res_pre.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res_pre.validation_history[-1].violations
+    }
+
+
+def test_giuridico_6_allows_indicatore_tensione_finanziaria(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def tension_indicator_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "Il CCN operativo negativo (-143.000 EUR) costituisce un segnale di tensione finanziaria "
+            "da approfondire in sede professionale e non implica uno stato di insolvenza né la "
+            "compromissione definitiva della continuità aziendale."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=tension_indicator_caller)
+    assert res.status == "VALIDATO_INTERPRETATIVO_NON_UFFICIALE"
+    assert res.validation_history[-1].checks_summary["narrative_legal_checks"] > 0
+
+
+def test_giuridico_7_rejects_affermazione_seguita_da_ma_da_verificare(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def split_hedged_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "L'impresa versa in insolvenza strutturale, ma la qualificazione resta preliminare e "
+            "da verificare in sede di Human Approval (PENDING_APPROVAL)."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_ma = run_fase4_interpretive_composer(db_session, case.id, llm_caller=split_hedged_caller)
+    assert res_ma.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res_ma.validation_history[-1].violations
+    }
+
+    def split_pertanto_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "Sussiste uno stato di crisi accertato, pertanto ogni valutazione è da verificare dal professionista."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_pert = run_fase4_interpretive_composer(db_session, case.id, llm_caller=split_pertanto_caller)
+    assert res_pert.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNSUPPORTED_LEGAL_QUALIFICATION" in {
+        v.code for v in res_pert.validation_history[-1].violations
+    }
+
+
+def test_giuridico_8_allows_citazione_normativa_o_ipotesi_preliminare(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def normative_and_hypothetical_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "Ai sensi dell'art. 2 co. 1 lett. b) CCII, l'eventuale ipotesi preliminare di stato di crisi "
+            "o di insolvenza resta oggetto di verifica normativa sui rispettivi presupposti; i dati di "
+            "bilancio segnalano una possibile tensione finanziaria da sottoporre a valutazione professionale."
+        )
+        payload["punti_critici_per_professionista"] = [
+            "Eventuale ipotesi di insolvenza da verificare mediante verifica dei presupposti soggettivi e oggettivi."
+        ]
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=normative_and_hypothetical_caller)
+    assert res.status == "VALIDATO_INTERPRETATIVO_NON_UFFICIALE"
