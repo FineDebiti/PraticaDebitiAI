@@ -164,7 +164,7 @@ class Sec01Identificazione(StrictDossierModel):
     protocol_code: Literal["A", "B", "NEUTRO"]
     supported_by_protocol: bool
     profile_confirmed_at: Optional[str] = None
-    ccii_metrics_by_year: dict[str, Any] = Field(default_factory=dict)
+    ccii_metrics_by_year: list[dict[str, Any]] | dict[str, Any] = Field(default_factory=list)
     source_refs: list[str] = Field(default_factory=lambda: ["ProtocolAssessment"])
 
 
@@ -172,6 +172,7 @@ class Sec02CompletezzaFascicolo(StrictDossierModel):
     epistemic_layer: EpistemicLayer = "CALCOLO_DETERMINISTICO"
     dossier_completeness_status: str
     conclusivity_level: str
+    source_inventory: dict[str, Any] = Field(default_factory=dict)
     documenti_indispensabili_p0: list[dict[str, Any]] = Field(default_factory=list)
     documenti_p1_p2: list[dict[str, Any]] = Field(default_factory=list)
     decisioni_sospese: list[str] = Field(default_factory=list)
@@ -190,6 +191,7 @@ class Sec04EsposizioniDebitorie(StrictDossierModel):
     epistemic_layer: EpistemicLayer = "CALCOLO_DETERMINISTICO"
     stato_dato: str
     reconciliation_required: bool
+    reconciliation_required_items: list[dict[str, Any] | str] = Field(default_factory=list)
     cr_reference_period: Optional[str] = None
     cr_temporal_status: Optional[str] = None
     cr_superseded_periods: list[str] = Field(default_factory=list)
@@ -211,7 +213,7 @@ class Sec05EconomicoPatrimoniale(StrictDossierModel):
     key_metrics: list[TracedMetric] = Field(default_factory=list)
     annual_periods: list[dict[str, Any]] = Field(default_factory=list)
     interim_periods: list[dict[str, Any]] = Field(default_factory=list)
-    triennial_variations: list[dict[str, Any]] = Field(default_factory=list)
+    triennial_variations: dict[str, Any] | list[dict[str, Any]] = Field(default_factory=dict)
     fiscal_revenues_extracted: list[dict[str, Any]] = Field(default_factory=list)
     coherence_checks: list[dict[str, Any]] = Field(default_factory=list)
     protocol_view: dict[str, Any] = Field(default_factory=dict)
@@ -246,7 +248,7 @@ class Sec07StrumentiCcii(StrictDossierModel):
     strumenti_con_presupposti_formali_da_approfondire: list[dict[str, Any]] = Field(default_factory=list)
     strumenti_esclusi_su_fatti_documentati: list[dict[str, Any]] = Field(default_factory=list)
     strumenti_sospesi_dati_insufficienti: list[dict[str, Any]] = Field(default_factory=list)
-    perimetro_non_supportato_sovraindebitamento: dict[str, Any] = Field(default_factory=dict)
+    perimetro_non_supportato_sovraindebitamento: list[dict[str, Any]] | dict[str, Any] = Field(default_factory=list)
     novita_normative_applicabili: list[dict[str, Any]] = Field(default_factory=list)
     regole_sospese_non_definitive: list[dict[str, Any]] = Field(default_factory=list)
     reserved_professional_decisions: list[str] = Field(default_factory=list)

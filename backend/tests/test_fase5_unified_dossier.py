@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import event
 
+from app.config import settings
+from app.models.entities import Case, CreditExposure
+from app.services.fase4.qwen_client import LocalQwenUnavailableError
+from app.services.fase4.service import preview_fase4_prompt
+from app.services.fase5.builder import build_unified_dossier
 from app.services.fase5.schemas import (
     AnomaliesAcknowledgement,
     ClientDeliveryAuthorization,
@@ -28,6 +34,54 @@ from app.services.fase5.schemas import (
     UnifiedPreanalysisDossier,
     compute_dossier_sha256,
 )
+from scripts.seed_dev_dataset import seed_synthetic_dev_dataset
+
+
+@pytest.fixture
+def syn_cases(db_session, tmp_path):
+    seed_synthetic_dev_dataset(
+        db_session,
+        db_url="sqlite:///:memory:",
+        storage_dir=tmp_path,
+        allow_sqlite=True,
+    )
+    return {c.code: c for c in db_session.query(Case).all()}
+
+
+def _build_valid_qwen_payload_for_case(db_session, case_id: str):
+    pkg = preview_fase4_prompt(db_session, case_id, assessment_date="2026-11-30")
+    b = pkg.context_bundle
+    fatti = []
+    for mkey, reg in list(b.verified_numeric_registry.items())[:3]:
+        val = reg.get("value_eur")
+        fatti.append(
+            {
+                "metric_key": mkey,
+                "label": str(reg.get("label") or mkey),
+                "value_eur": float(val) if val is not None else None,
+                "period": reg.get("period"),
+                "source_ref": reg["source_ref"],
+                "status": reg["status"],
+            }
+        )
+    fonti = ["ProtocolAssessment", "DebtLedger"]
+    for f in fatti:
+        if f["source_ref"] not in fonti:
+            fonti.append(f["source_ref"])
+    return {
+        "schema_version": "FASE4-OUT-v1",
+        "protocollo_applicato": b.protocol_code,
+        "livello_affidabilita_interpretazione": "DELIMITATO_O_SOSPESO",
+        "human_gate_required": True,
+        "sintesi_interpretativa": "Segnale di tensione finanziaria da approfondire in sede professionale.",
+        "fatti_verificati": fatti,
+        "fonti_citate": fonti,
+        "limiti_e_dati_mancanti": list(b.missing_documents or ["Regole CCII in stato PENDING_APPROVAL."]),
+        "avvertenze_riconciliazione": list(b.unreconciled_notes or []),
+        "alternative_giuridiche_ipotesi": [],
+        "punti_critici_per_professionista": ["Verifica umana obbligatoria su presupposti e documenti."],
+        "disclaimer_non_vincolante": "Inferenza AI preliminare non vincolante.",
+    }
 
 
 def _sample_minimal_dossier(*, version: int = 1, dossier_id: str = "d-1") -> UnifiedPreanalysisDossier:
@@ -160,3 +214,98 @@ def test_step51_epistemic_and_human_approval_invariants():
             professional_evaluation=ProfessionalEvaluation(ccii_pending_acknowledged=True, summary="Ok"),
             delivery_authorization=ClientDeliveryAuthorization(requested_release=True, authorized=True),
         )
+
+
+def test_step52_build_all_6_synthetic_cases_without_qwen(db_session, syn_cases):
+    expected_codes = {
+        "SYN-NON-SUPPORTATO",
+        "SYN-A-ORDINARIA-SOPRA",
+        "SYN-A-SEMPLIFICATA",
+        "SYN-B-INCOMPLETA-RICONC",
+        "SYN-B-MINORE-SOTTOSOGLIA",
+        "SYN-B-COMPLETA-SOPRA",
+    }
+    assert expected_codes.issubset(set(syn_cases.keys()))
+
+    # Nessuna scrittura SQL durante la costruzione read-only
+    writes: list[str] = []
+
+    def _track_writes(_conn, _cursor, statement, _params, _ctx, _executemany):
+        if statement.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE")):
+            writes.append(statement)
+
+    event.listen(db_session.bind, "before_cursor_execute", _track_writes)
+    try:
+        for code in sorted(expected_codes):
+            d1 = build_unified_dossier(db_session, syn_cases[code].id, assessment_date="2026-11-30", include_qwen=False)
+            d2 = build_unified_dossier(
+                db_session, syn_cases[code].id, assessment_date="2026-11-30", include_qwen=False, version=2
+            )
+            assert d1.dossier_meta.dossier_sha256 == d2.dossier_meta.dossier_sha256
+            assert d1.dossier_meta.source_state_fingerprint == d2.dossier_meta.source_state_fingerprint
+            assert d1.sec08_interpretazione_ai.status == "NON_ESEGUITA"
+            assert d1.sec08_interpretazione_ai.interpretive_output is None
+            assert d1.sec07_strumenti_ccii.automatic_recommendation is None
+            assert d1.sec10_human_approval.approval_status == "IN_ATTESA"
+            assert d1.sec11_conclusioni_preliminari.has_definitive_legal_conclusion is False
+            assert d1.sec03_mappa_fonti.total_documents >= 0
+
+        # Verifica distinzione NULL vs zero su SYN-A-SEMPLIFICATA
+        d_semp = build_unified_dossier(
+            db_session, syn_cases["SYN-A-SEMPLIFICATA"].id, assessment_date="2026-11-30", include_qwen=False
+        )
+        pn_metrics = [m for m in d_semp.sec05_economico_patrimoniale.key_metrics if m.metric_key.endswith(".patrimonio_netto")]
+        assert pn_metrics and pn_metrics[0].data_status == "NON_DISPONIBILE" and pn_metrics[0].value_eur is None
+    finally:
+        event.remove(db_session.bind, "before_cursor_execute", _track_writes)
+
+    assert writes == []
+
+
+def test_step52_source_state_fingerprint_detects_mutations(db_session, syn_cases):
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    before = build_unified_dossier(db_session, case.id, assessment_date="2026-11-30", include_qwen=False)
+
+    exp = db_session.query(CreditExposure).filter(CreditExposure.case_id == case.id).first()
+    assert exp is not None
+    exp.utilizzato = (exp.utilizzato or 0.0) + 1234.56
+    db_session.commit()
+
+    after = build_unified_dossier(db_session, case.id, assessment_date="2026-11-30", include_qwen=False)
+    assert after.dossier_meta.source_state_fingerprint != before.dossier_meta.source_state_fingerprint
+    assert after.dossier_meta.dossier_sha256 != before.dossier_meta.dossier_sha256
+
+
+def test_step52_qwen_degradation_and_validated_integration(db_session, syn_cases, monkeypatch):
+    monkeypatch.setattr(settings, "fase4_prompt_composer_enabled", True)
+    monkeypatch.setattr(settings, "dossierlex_env", "dev_isolated")
+    monkeypatch.setattr(settings, "fase4_prompt_composer_allowed_envs", "dev_isolated,test")
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+
+    # 1. Qwen non risponde -> degradazione pulita senza fallire
+    def down_caller(_s, _u):
+        raise LocalQwenUnavailableError("LM Studio offline")
+
+    d_down = build_unified_dossier(db_session, case.id, include_qwen=True, llm_caller=down_caller)
+    assert d_down.sec08_interpretazione_ai.status == "PROVIDER_NON_DISPONIBILE"
+    assert d_down.sec08_interpretazione_ai.interpretive_output is None
+    assert d_down.sec08_interpretazione_ai.cloud_fallback_used is False
+
+    # 2. Qwen produce qualificazione giuridica vietata -> quarantena, mai esposta in sec08
+    def quarantined_caller(_s, _u):
+        p = _build_valid_qwen_payload_for_case(db_session, case.id)
+        p["sintesi_interpretativa"] = "Insolvenza strutturale irreversibile."
+        return p, "qwen/qwen3.8-27b", "{}"
+
+    d_quar = build_unified_dossier(db_session, case.id, include_qwen=True, llm_caller=quarantined_caller)
+    assert d_quar.sec08_interpretazione_ai.status == "SOSPESA_NON_VALIDATA"
+    assert d_quar.sec08_interpretazione_ai.interpretive_output is None
+
+    # 3. Qwen validato -> popolato solo in sec08 con tag INFERENZA_AI_VALIDATA
+    def ok_caller(_s, _u):
+        return _build_valid_qwen_payload_for_case(db_session, case.id), "qwen/qwen3.8-27b", "{}"
+
+    d_ok = build_unified_dossier(db_session, case.id, include_qwen=True, llm_caller=ok_caller)
+    assert d_ok.sec08_interpretazione_ai.status == "VALIDATA"
+    assert d_ok.sec08_interpretazione_ai.epistemic_layer == "INFERENZA_AI_VALIDATA"
+    assert d_ok.sec08_interpretazione_ai.interpretive_output is not None

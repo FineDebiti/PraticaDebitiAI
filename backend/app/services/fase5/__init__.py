@@ -1,5 +1,10 @@
 """Fase 5 — Dossier Unico di Preanalisi (modello canonico e viste derivate)."""
 
+from app.services.fase5.builder import (
+    build_unified_dossier,
+    compute_source_state_fingerprint,
+    verify_dossier_integrity,
+)
 from app.services.fase5.schemas import (
     DOSSIER_SCHEMA_VERSION,
     AnomaliesAcknowledgement,
@@ -59,5 +64,8 @@ __all__ = [
     "UnifiedDossierGenerateIn",
     "UnifiedDossierVersionSummary",
     "UnifiedPreanalysisDossier",
+    "build_unified_dossier",
     "compute_dossier_sha256",
+    "compute_source_state_fingerprint",
+    "verify_dossier_integrity",
 ]
