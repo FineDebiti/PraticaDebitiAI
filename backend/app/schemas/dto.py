@@ -195,3 +195,9 @@ class CciiMatrixSimulationOut(BaseModel):
     case_id: str
     ccii_matrix: Dict[str, Any]
 
+
+from app.services.fase4.schemas import (  # noqa: E402
+    ComposedPromptPackage as Fase4PromptPreviewOut,
+    Fase4ExecutionResult as Fase4InterpretiveDraftOut,
+)
+
