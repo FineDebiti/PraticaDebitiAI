@@ -48,6 +48,8 @@ services:
       LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
       LMSTUDIO_MODEL: qwen/qwen3.8-27b
       ENRICHMENT_MODE: stub
+      FASE4_PROMPT_COMPOSER_ENABLED: "${FASE4_PROMPT_COMPOSER_ENABLED:-false}"
+      FASE4_PROMPT_COMPOSER_ALLOWED_ENVS: "dev_isolated,test"
       DOSSIERLEX_SERVER_SECRET: ${DEV_SERVER_SECRET:?Set DEV_SERVER_SECRET in .env.dev}
     volumes:
       - ./backend:/code
@@ -85,6 +87,8 @@ services:
       LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
       LMSTUDIO_MODEL: qwen/qwen3.8-27b
       ENRICHMENT_MODE: stub
+      FASE4_PROMPT_COMPOSER_ENABLED: "${FASE4_PROMPT_COMPOSER_ENABLED:-false}"
+      FASE4_PROMPT_COMPOSER_ALLOWED_ENVS: "dev_isolated,test"
       DOSSIERLEX_SERVER_SECRET: ${DEV_SERVER_SECRET:?Set DEV_SERVER_SECRET in .env.dev}
     volumes:
       - ./backend:/code

@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     dossierlex_env: str = "default"
     dossierlex_local_db_only: bool = False
     dossierlex_maintenance_readonly: bool = False
+    # Fase 4 (Qwen Dynamic Prompt Composer): disattivato di default, solo DEV/test
+    fase4_prompt_composer_enabled: bool = False
+    fase4_prompt_composer_allowed_envs: str = "dev_isolated,test"
 
     # Document AI
     docai_project_id: str = ""

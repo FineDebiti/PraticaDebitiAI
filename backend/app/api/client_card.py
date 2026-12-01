@@ -19,13 +19,17 @@ from app.schemas.debtor import (
 from app.schemas.dto import (
     IncomeDocumentOut, RelatedCaseOut, CaseIndicatorsOut, FieldEditOut, EnrichmentRequestOut,
     CaseCrossAnalysisOut, ProtocolConfirmationIn, ProtocolAssessmentOut, DeterministicAnalysisOut,
-    CciiMatrixSimulationOut,
+    CciiMatrixSimulationOut, Fase4PromptPreviewOut, Fase4InterpretiveDraftOut,
 )
 from app.services.protocols.service import (
     get_protocol_assessment,
     confirm_case_protocol,
     get_deterministic_analysis,
     get_ccii_matrix_simulation,
+)
+from app.services.fase4.service import (
+    preview_fase4_prompt,
+    run_fase4_interpretive_composer,
 )
 from app.services import fiscal_code as fc
 from app.services.cross_analysis import execute_cross_analysis
@@ -947,6 +951,32 @@ def get_ccii_matrix_simulation_endpoint(
             assessment_date=assessment_date,
             simulation_mode=True,
         )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.get("/cases/{case_id}/fase4-prompt-preview", response_model=Fase4PromptPreviewOut)
+def get_fase4_prompt_preview_endpoint(
+    case_id: str,
+    assessment_date: str = Query("2026-11-30", description="Data di valutazione normativa (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+):
+    """Composizione modulare prompt Fase 4 in sola lettura (opt-in DEV, disattivata di default)."""
+    try:
+        return preview_fase4_prompt(db, case_id, assessment_date=assessment_date)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.post("/cases/{case_id}/fase4-interpretive-draft", response_model=Fase4InterpretiveDraftOut)
+def run_fase4_interpretive_draft_endpoint(
+    case_id: str,
+    assessment_date: str = Query("2026-11-30", description="Data di valutazione normativa (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+):
+    """Interpretazione Qwen locale Fase 4 separata dai report ufficiali (opt-in DEV, zero scritture DB)."""
+    try:
+        return run_fase4_interpretive_composer(db, case_id, assessment_date=assessment_date)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
 
