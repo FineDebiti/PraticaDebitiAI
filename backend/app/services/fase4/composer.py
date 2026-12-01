@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from app.models.entities import Case
@@ -80,6 +81,10 @@ def _add_source_ref(target: list[str], value: str | None) -> None:
         target.append(clean)
 
 
+def _decimal_exact_str(value: Any) -> str:
+    return str(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def build_prompt_context_bundle(
     case: Case,
     *,
@@ -127,12 +132,16 @@ def build_prompt_context_bundle(
     if case_notes_clean:
         doc_excerpts.append({"source_ref": "ProtocolAssessment", "field": "case_notes", "text": case_notes_clean[:400]})
 
+    document_metadata: dict[str, dict[str, Any]] = {}
     for doc in sorted(case.documents or [], key=lambda d: str(d.id)):
         doc_tag = f"Document:{doc.id}"
         _add_source_ref(allowed_sources, doc_tag)
-        clean_name = _sanitize(doc.original_filename, f"document.{doc.id}.filename")
-        if clean_name and "[CONTENUTO_POTENZIALMENTE_OSTILE_RIMOSSO]" not in clean_name:
-            _add_source_ref(allowed_sources, clean_name)
+        # Manteniamo solo riferimenti stabili (Document:<id>): mai nomi di file grezzi in allowed_sources
+        _sanitize(doc.original_filename, f"document.{doc.id}.filename")
+        document_metadata[doc_tag] = {
+            "doc_type": str(doc.doc_type or "altro"),
+            "status": str(doc.status or ""),
+        }
 
         if doc.error:
             _sanitize(doc.error, f"document.{doc.id}.error")
@@ -168,14 +177,18 @@ def build_prompt_context_bundle(
             if clean_sum:
                 doc_excerpts.append({"source_ref": "ProtocolAssessment", "field": "company_summary", "text": clean_sum[:400]})
 
-    # 2. Registro metriche numeriche verificate vs campi NULL
+    # 2. Registro metriche numeriche verificate vs campi NULL con fonte e periodo puntuali
     verified_registry: dict[str, dict[str, Any]] = {}
     null_fields: list[str] = []
+    null_field_registry: dict[str, dict[str, Any]] = {}
 
     cr_period = debt_ledger.get("cr_reference_period")
     if cr_period and str(cr_period) not in allowed_periods:
         allowed_periods.append(str(cr_period))
         _add_source_ref(allowed_sources, f"CR:{cr_period}")
+
+    dl_allowed_sources = ["DebtLedger"] + ([f"CR:{cr_period}"] if cr_period else [])
+    dl_period_str = str(cr_period) if cr_period else None
 
     totals = debt_ledger.get("totals") or {}
     dl_state = str(debt_ledger.get("stato_dato") or "NON_VERIFICABILE_NULL")
@@ -190,12 +203,21 @@ def build_prompt_context_bundle(
         val = totals.get(raw_field)
         if val is None or dl_state == "NON_VERIFICABILE_NULL":
             null_fields.append(m_key)
+            null_field_registry[m_key] = {
+                "label": label,
+                "period": dl_period_str,
+                "source_ref": "DebtLedger",
+                "allowed_metric_sources": list(dl_allowed_sources),
+                "status": "NON_DISPONIBILE",
+            }
         else:
             verified_registry[m_key] = {
                 "label": label,
                 "value_eur": round(float(val), 2),
-                "period": str(cr_period) if cr_period else None,
+                "value_exact": _decimal_exact_str(val),
+                "period": dl_period_str,
                 "source_ref": "DebtLedger",
+                "allowed_metric_sources": list(dl_allowed_sources),
                 "status": "NON_RICONCILIATO" if dl_state == "RICONCILIAZIONE_NECESSARIA" else "VERIFICATO",
             }
 
@@ -203,12 +225,21 @@ def build_prompt_context_bundle(
         m_key = f"debt_ledger.bucket.{bk_name}"
         if bk_val is None or dl_state == "NON_VERIFICABILE_NULL":
             null_fields.append(m_key)
+            null_field_registry[m_key] = {
+                "label": f"Bucket DebtLedger: {bk_name}",
+                "period": dl_period_str,
+                "source_ref": "DebtLedger",
+                "allowed_metric_sources": list(dl_allowed_sources),
+                "status": "NON_DISPONIBILE",
+            }
         else:
             verified_registry[m_key] = {
                 "label": f"Bucket DebtLedger: {bk_name}",
                 "value_eur": round(float(bk_val), 2),
-                "period": str(cr_period) if cr_period else None,
+                "value_exact": _decimal_exact_str(bk_val),
+                "period": dl_period_str,
                 "source_ref": "DebtLedger",
+                "allowed_metric_sources": list(dl_allowed_sources),
                 "status": "NON_RICONCILIATO" if dl_state == "RICONCILIAZIONE_NECESSARIA" else "VERIFICATO",
             }
 
@@ -229,25 +260,39 @@ def build_prompt_context_bundle(
         if period and period not in allowed_periods:
             allowed_periods.append(period)
         _add_source_ref(allowed_sources, f"Bilancio {period}" if period else "Bilancio")
-        _add_source_ref(allowed_sources, f"FormulaEngine:{period}" if period else "FormulaEngine")
+        fe_period_tag = f"FormulaEngine:{period}" if period else "FormulaEngine"
+        _add_source_ref(allowed_sources, fe_period_tag)
 
         for ind_key in indicator_keys:
             ind_obj = ap.get(ind_key)
             if not isinstance(ind_obj, dict):
                 continue
-            src_str = (ind_obj.get("source") or f"FormulaEngine:{period}").strip()
+            src_str = (ind_obj.get("source") or fe_period_tag).strip()
             _add_source_ref(allowed_sources, src_str)
+            metric_sources = [src_str]
+            if fe_period_tag not in metric_sources:
+                metric_sources.append(fe_period_tag)
+
             m_key = f"formula_engine.{period}.{ind_key}"
             val = ind_obj.get("value")
             vstat = str(ind_obj.get("validation_status") or "")
             if val is None or vstat.startswith("NON_VERIFICABILE") or vstat in ("NON_DISPONIBILE", "NON_DETERMINABILE"):
                 null_fields.append(m_key)
+                null_field_registry[m_key] = {
+                    "label": str(ind_obj.get("label") or ind_key),
+                    "period": period or None,
+                    "source_ref": src_str,
+                    "allowed_metric_sources": metric_sources,
+                    "status": "NON_DISPONIBILE",
+                }
             else:
                 verified_registry[m_key] = {
                     "label": str(ind_obj.get("label") or ind_key),
                     "value_eur": round(float(val), 2),
+                    "value_exact": _decimal_exact_str(val),
                     "period": period or None,
                     "source_ref": src_str,
+                    "allowed_metric_sources": metric_sources,
                     "status": "VERIFICATO" if vstat == "VERIFICATO" else "STIMATO_DA_VERIFICARE",
                 }
 
@@ -301,6 +346,8 @@ def build_prompt_context_bundle(
         allowed_source_refs=allowed_sources,
         verified_numeric_registry=verified_registry,
         null_or_unavailable_fields=sorted(set(null_fields)),
+        null_field_registry=null_field_registry,
+        document_metadata=document_metadata,
         allowed_periods=allowed_periods,
         missing_documents=missing_docs,
         reconciliation_required=reconciliation_required,
@@ -368,13 +415,13 @@ def compose_prompt_package(bundle: PromptContextBundle) -> ComposedPromptPackage
         "IMPORTANTE: Non fare ragionamenti lunghi, inizia IMMEDIATAMENTE con l'oggetto JSON valido richiesto, "
         "senza testo introduttivo né blocchi descrittivi extra.\n"
         "VINCOLI INVIOLABILI:\n"
-        "1. Rispondi ESCLUSIVAMENTE con un oggetto JSON valido aderente allo schema richiesto.\n"
-        "2. NON ricalcolare né modificare gli importi deterministici delle Fasi 1-3.\n"
-        "3. NON trasformare MAI un campo NULL / NON_DISPONIBILE in 0.\n"
-        "4. Cita SOLO 'source_ref' e 'fonti_citate' presenti nella whitelist delle fonti autorizzate.\n"
-        "5. Usa SOLO 'period' presenti nella whitelist dei periodi consentiti (oppure null).\n"
+        "1. Rispondi ESCLUSIVAMENTE con un oggetto JSON valido aderente allo schema richiesto (schema_version='FASE4-OUT-v1').\n"
+        "2. NON ricalcolare, stimare o inventare importi monetari né nella sezione 'fatti_verificati' né nella narrativa.\n"
+        "3. NON trasformare MAI un campo NULL / NON_DISPONIBILE in 0 e NON promuovere MAI dati NON_RICONCILIATO o STIMATO_DA_VERIFICARE a VERIFICATO.\n"
+        "4. Per ogni 'metric_key' usa ESATTAMENTE 'src', 'per' (periodo) e 'st' (status) registrati per quella specifica metrica.\n"
+        "5. Cita SOLO riferimenti stabili (Document:<id>, Bilancio <anno> (FinancialStatement:<id>), DebtLedger, CR:<periodo>, FormulaEngine:<anno>, CCII-*) presenti in allowed_source_refs.\n"
         "6. Tutte le regole CCII in stato PENDING_APPROVAL o SUSPENDED sono NON attive in produzione: "
-        "non formulare conclusioni o raccomandazioni definitive; 'conclusiva' DEVE essere false e "
+        "non formulare conclusioni, raccomandazioni o accessi certi/obbligati a procedure; 'conclusiva' DEVE essere false e "
         "'richiede_validazione_professionale' e 'human_gate_required' DEVONO essere true.\n"
         "7. Se Gate 0 non è confermato, mancano documenti o il protocollo è NEUTRO, imposta "
         "'livello_affidabilita_interpretazione' = 'DELIMITATO_O_SOSPESO' ed esplicita i limiti.\n"
@@ -389,6 +436,14 @@ def compose_prompt_package(bundle: PromptContextBundle) -> ComposedPromptPackage
             "st": v["status"],
         }
         for k, v in bundle.verified_numeric_registry.items()
+    }
+    compact_nulls = {
+        k: {
+            "per": v.get("period"),
+            "src": v["source_ref"],
+            "st": v["status"],
+        }
+        for k, v in bundle.null_field_registry.items()
     }
     compact_ccii = {
         rc: {
@@ -408,7 +463,7 @@ def compose_prompt_package(bundle: PromptContextBundle) -> ComposedPromptPackage
         "allowed_source_refs": bundle.allowed_source_refs,
         "allowed_periods": bundle.allowed_periods,
         "verified_numeric_registry": compact_metrics,
-        "null_or_unavailable_fields": bundle.null_or_unavailable_fields,
+        "null_or_unavailable_fields": compact_nulls,
         "missing_documents": bundle.missing_documents,
         "reconciliation_required": bundle.reconciliation_required,
         "unreconciled_notes": bundle.unreconciled_notes,

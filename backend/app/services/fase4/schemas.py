@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class PromptSecurityAudit(BaseModel):
@@ -26,6 +27,8 @@ class PromptContextBundle(BaseModel):
     allowed_source_refs: list[str] = Field(default_factory=list)
     verified_numeric_registry: dict[str, dict[str, Any]] = Field(default_factory=dict)
     null_or_unavailable_fields: list[str] = Field(default_factory=list)
+    null_field_registry: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    document_metadata: dict[str, dict[str, Any]] = Field(default_factory=dict)
     allowed_periods: list[str] = Field(default_factory=list)
     missing_documents: list[str] = Field(default_factory=list)
     reconciliation_required: bool = False
@@ -48,12 +51,31 @@ class ComposedPromptPackage(BaseModel):
 
 
 class CitedFactItem(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     metric_key: str
     label: str
     value_eur: Optional[float] = None
     period: Optional[str] = None
     source_ref: str
     status: Literal["VERIFICATO", "NON_DISPONIBILE", "NON_RICONCILIATO", "STIMATO_DA_VERIFICARE"]
+
+    @field_validator("value_eur", mode="before")
+    @classmethod
+    def _reject_non_finite_value(cls, v: Any) -> Any:
+        if v is None:
+            return None
+        if isinstance(v, bool):
+            raise ValueError("Valore booleano non ammesso per importo monetario")
+        if isinstance(v, str) and v.strip().lower() in ("nan", "+nan", "-nan", "inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"):
+            raise ValueError("Valore numerico non finito vietato")
+        try:
+            fval = float(v)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Importo monetario non valido") from exc
+        if not math.isfinite(fval):
+            raise ValueError("Valore numerico non finito vietato")
+        return fval
 
 
 class LegalAlternativeAnalysis(BaseModel):
@@ -75,7 +97,9 @@ class LegalAlternativeAnalysis(BaseModel):
 
 
 class QwenInterpretiveOutput(BaseModel):
-    schema_version: str = "FASE4-OUT-v1"
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    schema_version: Literal["FASE4-OUT-v1"] = "FASE4-OUT-v1"
     protocollo_applicato: Literal["A", "B", "NEUTRO"]
     livello_affidabilita_interpretazione: Literal["PREANALISI_CONFERMATA_NON_CERTIFICATA", "DELIMITATO_O_SOSPESO"]
     human_gate_required: Literal[True] = True

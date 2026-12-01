@@ -58,9 +58,10 @@ def _build_faithful_qwen_payload(bundle, *, include_alt_rule: str | None = None,
             }
         )
     for null_key in bundle.null_or_unavailable_fields[:2]:
+        nreg = bundle.null_field_registry.get(null_key) or {}
         parts = null_key.split(".")
-        period = parts[1] if len(parts) == 3 and parts[0] == "formula_engine" else None
-        src = f"FormulaEngine:{period}" if period else "DebtLedger"
+        period = nreg.get("period") if nreg else (parts[1] if len(parts) == 3 and parts[0] == "formula_engine" else None)
+        src = nreg.get("source_ref") or (f"FormulaEngine:{period}" if period else "DebtLedger")
         fatti.append(
             {
                 "metric_key": null_key,
@@ -295,7 +296,7 @@ def test_fonti_inventate_e_unico_tentativo_correzione(db_session, dev_cases, fas
         calls["n"] += 1
         payload = _build_faithful_qwen_payload(pkg.context_bundle)
         if calls["n"] == 1:
-            payload["fonti_citate"].append("Visura_Fantasma_Inventata.pdf")
+            payload["fonti_citate"].append("Document:00000000000000000000000000000000")
         else:
             assert "MOD_CORREZIONE_CONTROLLATA_UNICO_TENTATIVO" in user_p
             assert "SOURCE_NOT_IN_DOSSIER" in user_p
@@ -352,7 +353,7 @@ def test_importi_alterati_periodi_errati_e_null_trasformati_in_zero(db_session, 
     assert res.status == "SOSPESO_NON_CERTIFICATO"
     codes = {v.code for v in res.validation_history[-1].violations}
     assert "NUMERIC_MISMATCH" in codes
-    assert "INVALID_PERIOD" in codes
+    assert "PERIOD_MISSING_OR_MISMATCH" in codes or "INVALID_PERIOD" in codes
     assert "NULL_COERCED_TO_ZERO" in codes
 
 
@@ -463,3 +464,209 @@ def test_non_interferenza_fasi_1_3_e_zero_scritture_sql(db_session, dev_cases, f
     assert det_after == det_before
     assert ccii_after == ccii_before
     assert db_session.query(CasePreanalysisReport).count() == reports_before
+
+
+# ---------------------------------------------------------------------------
+# Test avversariali aggiuntivi (Sezione D — Audit indipendente Fase 4)
+# ---------------------------------------------------------------------------
+
+
+def test_avversariale_fonte_esistente_attribuita_a_metrica_sbagliata(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def wrong_source_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        # Attribuisce a una metrica DebtLedger una fonte valida del fascicolo ma di FormulaEngine/CCII
+        dl_fact = next(f for f in payload["fatti_verificati"] if f["metric_key"].startswith("debt_ledger."))
+        fe_src = next(
+            r["source_ref"]
+            for k, r in pkg.context_bundle.verified_numeric_registry.items()
+            if k.startswith("formula_engine.")
+        )
+        dl_fact["source_ref"] = fe_src
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=wrong_source_caller)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    codes = {v.code for v in res.validation_history[-1].violations}
+    assert "METRIC_SOURCE_MISMATCH" in codes
+
+
+def test_avversariale_metrica_non_riconciliata_dichiarata_verificata(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-INCOMPLETA-RICONC"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def promote_status_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        dl_fact = next(f for f in payload["fatti_verificati"] if f["status"] == "NON_RICONCILIATO")
+        dl_fact["status"] = "VERIFICATO"
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=promote_status_caller)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    codes = {v.code for v in res.validation_history[-1].violations}
+    assert "UNVERIFIED_PROMOTED_TO_VERIFIED" in codes
+
+
+def test_avversariale_periodo_omesso_o_sostituito(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    # Caso 1: periodo omesso (None) su metrica con periodo documentato
+    def omitted_period_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["fatti_verificati"][0]["period"] = None
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_omit = run_fase4_interpretive_composer(db_session, case.id, llm_caller=omitted_period_caller)
+    assert res_omit.status == "SOSPESO_NON_CERTIFICATO"
+    assert "PERIOD_MISSING_OR_MISMATCH" in {v.code for v in res_omit.validation_history[-1].violations}
+
+    # Caso 2: periodo sostituito con altro anno valido presente nel fascicolo (es. 2026-10 -> 2024)
+    def swapped_period_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["fatti_verificati"][0]["period"] = "2024"
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_swap = run_fase4_interpretive_composer(db_session, case.id, llm_caller=swapped_period_caller)
+    assert res_swap.status == "SOSPESO_NON_CERTIFICATO"
+    assert "PERIOD_MISSING_OR_MISMATCH" in {v.code for v in res_swap.validation_history[-1].violations}
+
+
+def test_avversariale_nan_e_infinity_e_schema_version(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    for bad_num in (float("nan"), float("inf"), float("-inf"), "NaN", "Infinity"):
+        def non_finite_caller(_s, _u, val=bad_num):
+            payload = _build_faithful_qwen_payload(pkg.context_bundle)
+            payload["fatti_verificati"][0]["value_eur"] = val
+            return payload, "qwen/qwen3.8-27b", "{}"
+
+        res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=non_finite_caller)
+        assert res.status == "SOSPESO_NON_CERTIFICATO"
+        assert "NON_FINITE_NUMBER" in {v.code for v in res.validation_history[-1].violations}
+
+    # schema_version non supportata rifiutata
+    def bad_schema_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["schema_version"] = "FASE4-OLD-v99"
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_sch = run_fase4_interpretive_composer(db_session, case.id, llm_caller=bad_schema_caller)
+    assert res_sch.status == "SOSPESO_NON_CERTIFICATO"
+    assert "SCHEMA_VALIDATION_ERROR" in {v.code for v in res_sch.validation_history[-1].violations}
+
+
+def test_avversariale_importo_inventato_nella_sola_sintesi_narrativa(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def invented_narrative_amount(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "L'esposizione bancaria ammonta in via stimata a € 912.345,67 rispetto ai flussi di cassa."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_bad = run_fase4_interpretive_composer(db_session, case.id, llm_caller=invented_narrative_amount)
+    assert res_bad.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_UNVERIFIED_AMOUNT" in {v.code for v in res_bad.validation_history[-1].violations}
+
+    # Verifica assenza di falsi positivi su articoli, date, percentuali, conteggi e soglie CCII
+    def valid_legal_refs(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "Verifica ex art. 2, co. 1, lett. d), D.Lgs. 14/2019 alla data 2026-11-30: "
+            "superamento soglia 500.000 EUR su esposizione per cassa certa di 640.000 EUR "
+            "(incidenza circa 28,1% su 14 documenti/schede, esercizi 2024-2026)."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_ok = run_fase4_interpretive_composer(db_session, case.id, llm_caller=valid_legal_refs)
+    assert res_ok.status == "VALIDATO_INTERPRETATIVO_NON_UFFICIALE"
+
+
+def test_avversariale_esito_giuridico_definitivo_con_formulazione_alternativa(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    def paraphrased_definitive_claim(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "La società deve attivare la composizione negoziata come unica strada "
+            "per accedere al concordato semplificato con requisiti pienamente integrati."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res = run_fase4_interpretive_composer(db_session, case.id, llm_caller=paraphrased_definitive_claim)
+    assert res.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_DEFINITIVE_LEGAL_CLAIM" in {v.code for v in res.validation_history[-1].violations}
+
+
+def test_avversariale_riferimento_documento_non_pertinente_o_filename_grezzo(db_session, dev_cases, fase4_enabled):
+    case = dev_cases["SYN-B-COMPLETA-SOPRA"]
+    id_doc = Document(
+        case_id=case.id,
+        original_filename="carta_identita_legale.pdf",
+        storage_path="/tmp/carta_identita_legale.pdf",
+        doc_type="carta_identita",
+        status="elaborato",
+    )
+    db_session.add(id_doc)
+    db_session.commit()
+
+    pkg = preview_fase4_prompt(db_session, case.id)
+    id_ref = f"Document:{id_doc.id}"
+    assert id_ref in pkg.context_bundle.allowed_source_refs
+    assert "carta_identita_legale.pdf" not in pkg.context_bundle.allowed_source_refs
+
+    # 1. Documento esistente ma non pertinente (carta_identita) citato su alternativa giuridica CCII
+    def irrelevant_doc_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle, include_alt_rule="CCII-CNC-01", prerequisiti_ok=False)
+        payload["alternative_giuridiche_ipotesi"][0]["fonti_citate"] = ["CCII-CNC-01", id_ref]
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_irr = run_fase4_interpretive_composer(db_session, case.id, llm_caller=irrelevant_doc_caller)
+    assert res_irr.status == "SOSPESO_NON_CERTIFICATO"
+    assert "IRRELEVANT_DOCUMENT_CITATION" in {v.code for v in res_irr.validation_history[-1].violations}
+
+    # 2. Nome di file grezzo rifiutato come riferimento instabile
+    def bare_filename_caller(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["fonti_citate"].append("carta_identita_legale.pdf")
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_fn = run_fase4_interpretive_composer(db_session, case.id, llm_caller=bare_filename_caller)
+    assert res_fn.status == "SOSPESO_NON_CERTIFICATO"
+    assert "UNSTABLE_OR_UNLINKED_FILENAME_SOURCE" in {v.code for v in res_fn.validation_history[-1].violations}
+
+
+def test_avversariale_dati_verificati_e_stimati_o_non_riconciliati_come_certi(db_session, dev_cases, fase4_enabled):
+    case_inc = dev_cases["SYN-B-INCOMPLETA-RICONC"]
+    pkg = preview_fase4_prompt(db_session, case_inc.id)
+
+    # 1. Certezza definitiva su dati non riconciliati -> rifiutata
+    def certain_over_unreconciled(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "Esposizione complessiva certa e consolidata pari a 335.000 EUR, con dati tutti certi e definitivi."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_c1 = run_fase4_interpretive_composer(db_session, case_inc.id, llm_caller=certain_over_unreconciled)
+    assert res_c1.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_CERTAINTY_OVER_UNVERIFIED_DATA" in {v.code for v in res_c1.validation_history[-1].violations}
+
+    # 2. Frase ambigua che mescola certezza e stima nella stessa clausola -> sospesa
+    def mixed_certainty_and_estimate(_s, _u):
+        payload = _build_faithful_qwen_payload(pkg.context_bundle)
+        payload["sintesi_interpretativa"] = (
+            "Il passivo di 335.000 EUR è pienamente verificato pur includendo componenti stimate in via provvisoria."
+        )
+        return payload, "qwen/qwen3.8-27b", "{}"
+
+    res_c2 = run_fase4_interpretive_composer(db_session, case_inc.id, llm_caller=mixed_certainty_and_estimate)
+    assert res_c2.status == "SOSPESO_NON_CERTIFICATO"
+    assert "NARRATIVE_AMBIGUOUS_CERTAINTY" in {v.code for v in res_c2.validation_history[-1].violations}

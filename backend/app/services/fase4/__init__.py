@@ -27,6 +27,11 @@ from app.services.fase4.service import (
     preview_fase4_prompt,
     run_fase4_interpretive_composer,
 )
+from app.services.fase4.narrative_guard import (
+    extract_monetary_mentions,
+    parse_italian_or_decimal_amount,
+    validate_narrative_claims,
+)
 from app.services.fase4.validator import validate_qwen_output
 
 __all__ = [
@@ -44,10 +49,13 @@ __all__ = [
     "build_prompt_context_bundle",
     "compose_prompt_package",
     "detect_and_sanitize_text",
+    "extract_monetary_mentions",
     "invoke_local_qwen",
+    "parse_italian_or_decimal_amount",
     "preview_fase4_prompt",
     "run_fase4_interpretive_composer",
     "select_prompt_protocol",
     "validate_local_lmstudio_url",
+    "validate_narrative_claims",
     "validate_qwen_output",
 ]
