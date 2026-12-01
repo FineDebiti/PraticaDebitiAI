@@ -35,6 +35,13 @@ from app.services.fase5.schemas import (
     UnifiedPreanalysisDossier,
     compute_dossier_sha256,
 )
+from app.services.fase5.service import (
+    assert_fase5_enabled,
+    generate_and_store_unified_dossier,
+    get_unified_dossier_version,
+    list_unified_dossier_versions,
+    record_human_approval,
+)
 
 __all__ = [
     "DOSSIER_SCHEMA_VERSION",
@@ -64,8 +71,13 @@ __all__ = [
     "UnifiedDossierGenerateIn",
     "UnifiedDossierVersionSummary",
     "UnifiedPreanalysisDossier",
+    "assert_fase5_enabled",
     "build_unified_dossier",
     "compute_dossier_sha256",
     "compute_source_state_fingerprint",
+    "generate_and_store_unified_dossier",
+    "get_unified_dossier_version",
+    "list_unified_dossier_versions",
+    "record_human_approval",
     "verify_dossier_integrity",
 ]

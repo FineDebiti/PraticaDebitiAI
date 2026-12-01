@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Integer, Float, ForeignKey, DateTime, Text, JSON, Boolean
+from sqlalchemy import String, Integer, Float, ForeignKey, DateTime, Text, JSON, Boolean, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -73,6 +73,9 @@ class Case(Base):
     )
     chat_messages: Mapped[list["CaseChatMessage"]] = relationship(
         back_populates="case", cascade="all, delete-orphan", order_by="asc(CaseChatMessage.created_at)"
+    )
+    unified_dossiers: Mapped[list["CaseUnifiedDossier"]] = relationship(
+        back_populates="case", cascade="all, delete-orphan", order_by="desc(CaseUnifiedDossier.version)"
     )
 
 
@@ -560,5 +563,53 @@ class CaseChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     case: Mapped["Case"] = relationship(back_populates="chat_messages")
+
+
+class CaseUnifiedDossier(Base):
+    """Snapshot immutabile e versionato del Dossier Unico di Preanalisi (Fase 5)."""
+    __tablename__ = "case_unified_dossiers"
+    __table_args__ = (UniqueConstraint("case_id", "version", name="uq_case_unified_dossier_case_version"),)
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    schema_version: Mapped[str] = mapped_column(String, nullable=False, default="FASE5-DOSSIER-v1")
+    assessment_date: Mapped[str] = mapped_column(String, nullable=False, default="2026-11-30")
+    dossier_sha256: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    source_state_fingerprint: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    qwen_status: Mapped[str] = mapped_column(String, nullable=False, default="NON_ESEGUITA")
+    dossier_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    case: Mapped["Case"] = relationship(back_populates="unified_dossiers")
+    approvals: Mapped[list["CaseUnifiedDossierApproval"]] = relationship(
+        back_populates="dossier", cascade="all, delete-orphan", order_by="asc(CaseUnifiedDossierApproval.created_at)"
+    )
+
+
+class CaseUnifiedDossierApproval(Base):
+    """Registro append-only delle validazioni Human Approval su una versione immutabile di Dossier Unico."""
+    __tablename__ = "case_unified_dossier_approvals"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    dossier_id: Mapped[str] = mapped_column(
+        ForeignKey("case_unified_dossiers.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    approved_dossier_sha256: Mapped[str] = mapped_column(String, nullable=False)
+    approved_source_state_fingerprint: Mapped[str] = mapped_column(String, nullable=False)
+    decision: Mapped[str] = mapped_column(String, nullable=False)
+    professionista_dichiarato: Mapped[str] = mapped_column(String, nullable=False)
+    identity_authenticated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    anomalies_acknowledged_codes: Mapped[list] = mapped_column(JSON, default=list)
+    documented_data_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ccii_pending_acknowledged: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    client_release_requested: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    client_release_authorized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    approval_payload_json: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    dossier: Mapped["CaseUnifiedDossier"] = relationship(back_populates="approvals")
 
 

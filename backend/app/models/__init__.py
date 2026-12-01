@@ -7,6 +7,7 @@ from app.models.entities import (
     Document, Extraction, Creditor, DebtPosition,
     TaxDebtStatement, TaxDebtItem, AccessLog, FieldEdit, CaseCrossAnalysis,
     StudioRule, CasePreanalysisReport, CaseChatMessage,
+    CaseUnifiedDossier, CaseUnifiedDossierApproval,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "Document", "Extraction", "Creditor", "DebtPosition",
     "TaxDebtStatement", "TaxDebtItem", "AccessLog", "FieldEdit",
     "CaseCrossAnalysis", "StudioRule", "CasePreanalysisReport", "CaseChatMessage",
+    "CaseUnifiedDossier", "CaseUnifiedDossierApproval",
 ]

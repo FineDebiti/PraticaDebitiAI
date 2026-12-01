@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import event
 
 from app.config import settings
-from app.models.entities import Case, CreditExposure
+from app.models.entities import Case, CaseUnifiedDossier, CreditExposure, FieldEdit
 from app.services.fase4.qwen_client import LocalQwenUnavailableError
 from app.services.fase4.service import preview_fase4_prompt
 from app.services.fase5.builder import build_unified_dossier
@@ -31,8 +32,15 @@ from app.services.fase5.schemas import (
     Sec12RegistroElaborazioni,
     SourceRegistryItem,
     TracedMetric,
+    UnifiedDossierApprovalIn,
     UnifiedPreanalysisDossier,
     compute_dossier_sha256,
+)
+from app.services.fase5.service import (
+    generate_and_store_unified_dossier,
+    get_unified_dossier_version,
+    list_unified_dossier_versions,
+    record_human_approval,
 )
 from scripts.seed_dev_dataset import seed_synthetic_dev_dataset
 
@@ -309,3 +317,153 @@ def test_step52_qwen_degradation_and_validated_integration(db_session, syn_cases
     assert d_ok.sec08_interpretazione_ai.status == "VALIDATA"
     assert d_ok.sec08_interpretazione_ai.epistemic_layer == "INFERENZA_AI_VALIDATA"
     assert d_ok.sec08_interpretazione_ai.interpretive_output is not None
+
+
+def test_step53_immutable_versioning_and_staleness_detection(db_session, syn_cases):
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, assessment_date="2026-11-30", include_qwen=False)
+    assert v1.dossier_meta.version == 1
+    assert v1.dossier_meta.source_state_current_match is True
+    v1_hash_orig = v1.dossier_meta.dossier_sha256
+    v1_fp_orig = v1.dossier_meta.source_state_fingerprint
+
+    # Mutazione fonti dopo v1
+    exp = db_session.query(CreditExposure).filter(CreditExposure.case_id == case.id).first()
+    assert exp is not None
+    exp.utilizzato = (exp.utilizzato or 0.0) + 5000.0
+    db_session.commit()
+
+    v2 = generate_and_store_unified_dossier(db_session, case.id, assessment_date="2026-11-30", include_qwen=False)
+    assert v2.dossier_meta.version == 2
+    assert v2.dossier_meta.source_state_current_match is True
+    assert v2.dossier_meta.dossier_sha256 != v1_hash_orig
+
+    # v1 resta consultabile e immutata ma marcata come superata rispetto alle fonti correnti
+    v1_reloaded = get_unified_dossier_version(db_session, case.id, version=1)
+    assert v1_reloaded.dossier_meta.dossier_sha256 == v1_hash_orig
+    assert v1_reloaded.dossier_meta.source_state_fingerprint == v1_fp_orig
+    assert v1_reloaded.dossier_meta.source_state_current_match is False
+    assert v1_reloaded.dossier_meta.publication_status == "SUPERATO_DA_FONTI_AGGIORNATE"
+
+    row_v1 = db_session.query(CaseUnifiedDossier).filter_by(case_id=case.id, version=1).one()
+    assert row_v1.dossier_sha256 == v1_hash_orig
+
+    history = list_unified_dossier_versions(db_session, case.id)
+    assert [h.version for h in history] == [2, 1]
+    assert history[0].source_state_current_match is True
+    assert history[1].source_state_current_match is False
+
+
+def test_step53_human_approval_4_components_and_blocked_delivery(db_session, syn_cases):
+    case = syn_cases["SYN-B-INCOMPLETA-RICONC"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, assessment_date="2026-11-30", include_qwen=False)
+    blocking_codes = [a["code"] for a in v1.sec09_mancanze_e_verifiche.blocking_anomalies]
+    assert len(blocking_codes) >= 1
+
+    # 1. Hash errato -> 409
+    with pytest.raises(HTTPException) as exc_hash:
+        record_human_approval(
+            db_session,
+            case.id,
+            1,
+            UnifiedDossierApprovalIn(
+                professionista_dichiarato="Avv. Mario Bianchi",
+                decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+                expected_dossier_sha256="0" * 64,
+                anomalies_acknowledged_codes=blocking_codes,
+                documented_data_confirmed=True,
+                professional_summary="Esame istruttorio interno.",
+                ccii_pending_acknowledged=True,
+            ),
+        )
+    assert exc_hash.value.status_code == 409
+    assert exc_hash.value.detail["code"] == "DOSSIER_HASH_MISMATCH"
+
+    # 2. Anomalie bloccanti non prese in carico -> 409
+    with pytest.raises(HTTPException) as exc_anom:
+        record_human_approval(
+            db_session,
+            case.id,
+            1,
+            UnifiedDossierApprovalIn(
+                professionista_dichiarato="Avv. Mario Bianchi",
+                decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+                expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+                anomalies_acknowledged_codes=[],
+                documented_data_confirmed=True,
+                professional_summary="Esame istruttorio interno.",
+                ccii_pending_acknowledged=True,
+            ),
+        )
+    assert exc_anom.value.status_code == 409
+    assert exc_anom.value.detail["code"] == "BLOCKING_ANOMALIES_UNACKNOWLEDGED"
+
+    # 3. CCII pending non riconosciuto -> 409
+    with pytest.raises(HTTPException) as exc_ccii:
+        record_human_approval(
+            db_session,
+            case.id,
+            1,
+            UnifiedDossierApprovalIn(
+                professionista_dichiarato="Avv. Mario Bianchi",
+                decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+                expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+                anomalies_acknowledged_codes=blocking_codes,
+                documented_data_confirmed=True,
+                professional_summary="Esame istruttorio interno.",
+                ccii_pending_acknowledged=False,
+            ),
+        )
+    assert exc_ccii.value.status_code == 409
+    assert exc_ccii.value.detail["code"] == "CCII_PENDING_NOT_ACKNOWLEDGED"
+
+    # 4. Approvazione valida uso interno: delivery_authorization RESTA False per identità non autenticata
+    approved = record_human_approval(
+        db_session,
+        case.id,
+        1,
+        UnifiedDossierApprovalIn(
+            professionista_dichiarato="Avv. Mario Bianchi",
+            decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+            expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+            anomalies_acknowledged_codes=blocking_codes,
+            anomalies_notes="Presa visione anomalie di riconciliazione.",
+            documented_data_confirmed=True,
+            documented_data_notes="Dati documentali verificati allo stato del fascicolo.",
+            professional_summary="Fascicolo da integrare con bilancio 2026 prima di scelte CCII.",
+            preliminary_conclusions_note="Richiedere documentazione integrativa al cliente.",
+            ccii_pending_acknowledged=True,
+            request_client_delivery_authorization=True,
+        ),
+    )
+    assert approved.sec10_human_approval.approval_status == "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+    assert approved.sec10_human_approval.identity_authenticated is False
+    assert approved.sec10_human_approval.delivery_authorization.requested_release is True
+    assert approved.sec10_human_approval.delivery_authorization.authorized is False
+    assert "UNAUTHENTICATED_OPERATOR_IDENTITY" in (approved.sec10_human_approval.delivery_authorization.blocked_reason or "")
+    assert "NON equivale ad approvazione professionale" in approved.sec10_human_approval.professional_evaluation.ccii_pending_disclaimer
+    assert approved.sec11_conclusioni_preliminari.note_professionali_approvate == "Richiedere documentazione integrativa al cliente."
+
+    audit = db_session.query(FieldEdit).filter_by(case_id=case.id, entity_type="unified_dossier_approval").first()
+    assert audit is not None
+
+    # 5. Modifica fonti / conferma Gate 0 dopo generazione -> impossibile approvare versione superata
+    case.dossier_completeness_status = "fascicolo_confermato"
+    db_session.commit()
+    with pytest.raises(HTTPException) as exc_stale:
+        record_human_approval(
+            db_session,
+            case.id,
+            1,
+            UnifiedDossierApprovalIn(
+                professionista_dichiarato="Avv. Mario Bianchi",
+                decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+                expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+                anomalies_acknowledged_codes=blocking_codes,
+                documented_data_confirmed=True,
+                professional_summary="Esame.",
+                ccii_pending_acknowledged=True,
+            ),
+        )
+    assert exc_stale.value.status_code == 409
+    assert exc_stale.value.detail["code"] == "STALE_SOURCE_STATE"
