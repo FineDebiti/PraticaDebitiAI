@@ -1,5 +1,6 @@
 from celery import Celery
 from app.config import settings
+import app.db  # noqa: F401  (applica validate_database_url_policy allo startup worker)
 
 celery_app = Celery("pratica_debiti", broker=settings.redis_url, backend=settings.redis_url)
 

@@ -1,0 +1,148 @@
+name: dossierlex-operativo
+
+# =============================================================================
+# DossierLex - Stack Operativo Definitivo LOCAL FIRST (PostgreSQL 17, NO Supabase)
+# =============================================================================
+# Avvio:
+#   docker compose --env-file .env.operativo -f docker-compose.operativo.yml up -d
+# Sicurezza: esposto esclusivamente su 127.0.0.1 finche non sara attiva
+# autenticazione/autorizzazione lato backend per accesso multi-dispositivo.
+# =============================================================================
+
+services:
+  db_operativo:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${OP_POSTGRES_USER:?Set OP_POSTGRES_USER in .env.operativo}
+      POSTGRES_PASSWORD: ${OP_POSTGRES_PASSWORD:?Set OP_POSTGRES_PASSWORD in .env.operativo}
+      POSTGRES_DB: ${OP_POSTGRES_DB:?Set OP_POSTGRES_DB in .env.operativo}
+    volumes:
+      - op_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis_operativo:
+    image: redis:7
+    restart: unless-stopped
+
+  backend_operativo:
+    image: praticadebitiai-backend:latest
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db_operativo:
+        condition: service_healthy
+      redis_operativo:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${DOSSIERLEX_OP_BACKEND_PORT:-8000}:8000"
+    networks:
+      default:
+        aliases:
+          - backend
+    environment:
+      DOSSIERLEX_ENV: operativo_local
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${OP_POSTGRES_USER:?Set OP_POSTGRES_USER in .env.operativo}:${OP_POSTGRES_PASSWORD:?Set OP_POSTGRES_PASSWORD in .env.operativo}@db_operativo:5432/${OP_POSTGRES_DB:?Set OP_POSTGRES_DB in .env.operativo}
+      REDIS_URL: redis://redis_operativo:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads
+      STORAGE_DIR: /code/storage
+      OCR_PROVIDER: tesseract
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      LMSTUDIO_TIMEOUT: "240"
+      ENRICHMENT_MODE: stub
+      CROSS_CASE_INDEX_ENABLED: "true"
+      DOSSIERLEX_SERVER_SECRET: ${OP_SERVER_SECRET:?Set OP_SERVER_SECRET in .env.operativo}
+      EMBED_READONLY_TOKEN: ${OP_EMBED_READONLY_TOKEN:?Set OP_EMBED_READONLY_TOKEN in .env.operativo}
+      ADMIN_TOKEN: ${OP_ADMIN_TOKEN:?Set OP_ADMIN_TOKEN in .env.operativo}
+      OPENAI_API_KEY: ""
+      GEMINI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      OPENAPI_TOKEN: ""
+      COMPANY_TOKEN: ""
+    volumes:
+      - ./backend:/code
+      - op_storage:/code/storage
+      - op_filestore:/data/uploads
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  worker_operativo:
+    image: praticadebitiai-backend:latest
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis_operativo:
+        condition: service_started
+      backend_operativo:
+        condition: service_healthy
+    environment:
+      DOSSIERLEX_ENV: operativo_local
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${OP_POSTGRES_USER:?Set OP_POSTGRES_USER in .env.operativo}:${OP_POSTGRES_PASSWORD:?Set OP_POSTGRES_PASSWORD in .env.operativo}@db_operativo:5432/${OP_POSTGRES_DB:?Set OP_POSTGRES_DB in .env.operativo}
+      REDIS_URL: redis://redis_operativo:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads
+      STORAGE_DIR: /code/storage
+      OCR_PROVIDER: tesseract
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      LMSTUDIO_TIMEOUT: "240"
+      ENRICHMENT_MODE: stub
+      CROSS_CASE_INDEX_ENABLED: "true"
+      DOSSIERLEX_SERVER_SECRET: ${OP_SERVER_SECRET:?Set OP_SERVER_SECRET in .env.operativo}
+      EMBED_READONLY_TOKEN: ${OP_EMBED_READONLY_TOKEN:?Set OP_EMBED_READONLY_TOKEN in .env.operativo}
+      ADMIN_TOKEN: ${OP_ADMIN_TOKEN:?Set OP_ADMIN_TOKEN in .env.operativo}
+      OPENAI_API_KEY: ""
+      GEMINI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      OPENAPI_TOKEN: ""
+      COMPANY_TOKEN: ""
+    volumes:
+      - ./backend:/code
+      - op_storage:/code/storage
+      - op_filestore:/data/uploads
+    command: celery -A app.workers.celery_app worker --concurrency=1 --loglevel=info -Q default
+
+  frontend_operativo:
+    image: praticadebitiai-frontend:latest
+    restart: unless-stopped
+    depends_on:
+      backend_operativo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DOSSIERLEX_OP_FRONTEND_PORT:-3001}:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:${DOSSIERLEX_OP_BACKEND_PORT:-8000}
+      BACKEND_INTERNAL_URL: http://backend_operativo:8000
+      DOSSIERLEX_SERVER_SECRET: ${OP_SERVER_SECRET:?Set OP_SERVER_SECRET in .env.operativo}
+      EMBED_READONLY_TOKEN: ${OP_EMBED_READONLY_TOKEN:?Set OP_EMBED_READONLY_TOKEN in .env.operativo}
+      ADMIN_TOKEN: ${OP_ADMIN_TOKEN:?Set OP_ADMIN_TOKEN in .env.operativo}
+
+volumes:
+  op_pgdata:
+  op_filestore:
+  op_storage:
+
+networks:
+  default:

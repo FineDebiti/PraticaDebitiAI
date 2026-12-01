@@ -1,7 +1,12 @@
 .env
 .env.local
+.env.dev
+.env.staging
+.env.operativo
 .env.*.local
 .env.*.next
+.env.*.secret
+backups/
 .next_old*
 node_modules/
 __pycache__/

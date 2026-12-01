@@ -1,0 +1,76 @@
+name: dossierlex-op-staging
+
+# =============================================================================
+# DossierLex - Ambiente di Prova (Staging) PostgreSQL 17 Locale OPERATIVO
+# =============================================================================
+# Scopo: collaudo ripristino da backup cifrato senza alterare l'ambiente
+# originale (.env.local / Supabase / praticadebitiai_*) né il DEV sintetico.
+# Porta esposta solo su localhost (127.0.0.1:8020).
+# =============================================================================
+
+services:
+  db_op_staging:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${STAGING_POSTGRES_USER:?Set STAGING_POSTGRES_USER in .env.staging}
+      POSTGRES_PASSWORD: ${STAGING_POSTGRES_PASSWORD:?Set STAGING_POSTGRES_PASSWORD in .env.staging}
+      POSTGRES_DB: ${STAGING_POSTGRES_DB:?Set STAGING_POSTGRES_DB in .env.staging}
+    volumes:
+      - op_staging_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis_op_staging:
+    image: redis:7
+    restart: unless-stopped
+
+  backend_op_staging:
+    image: praticadebitiai-backend:latest
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db_op_staging:
+        condition: service_healthy
+      redis_op_staging:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${DOSSIERLEX_STAGING_PORT:-8020}:8000"
+    environment:
+      DOSSIERLEX_ENV: operativo_staging
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${STAGING_POSTGRES_USER:?Set STAGING_POSTGRES_USER in .env.staging}:${STAGING_POSTGRES_PASSWORD:?Set STAGING_POSTGRES_PASSWORD in .env.staging}@db_op_staging:5432/${STAGING_POSTGRES_DB:?Set STAGING_POSTGRES_DB in .env.staging}
+      REDIS_URL: redis://redis_op_staging:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads
+      STORAGE_DIR: /code/storage
+      OCR_PROVIDER: tesseract
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      LMSTUDIO_TIMEOUT: "240"
+      ENRICHMENT_MODE: stub
+      CROSS_CASE_INDEX_ENABLED: "true"
+      DOSSIERLEX_SERVER_SECRET: ${STAGING_SERVER_SECRET:?Set STAGING_SERVER_SECRET in .env.staging}
+    volumes:
+      - ./backend:/code
+      - op_staging_storage:/code/storage
+      - op_staging_filestore:/data/uploads
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  op_staging_pgdata:
+  op_staging_filestore:
+  op_staging_storage:

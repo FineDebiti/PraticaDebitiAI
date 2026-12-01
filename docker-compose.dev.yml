@@ -1,0 +1,98 @@
+name: dossierlex-dev
+
+services:
+  db_dev:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}
+      POSTGRES_PASSWORD: ${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}
+      POSTGRES_DB: ${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
+    volumes:
+      - dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis_dev:
+    image: redis:7
+    restart: unless-stopped
+
+  backend_dev:
+    image: praticadebitiai-backend:latest
+    build: ./backend
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db_dev:
+        condition: service_healthy
+      redis_dev:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${DOSSIERLEX_DEV_PORT:-8011}:8000"
+    environment:
+      DOSSIERLEX_ENV: dev_isolated
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}@db_dev:5432/${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
+      REDIS_URL: redis://redis_dev:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads_dev
+      STORAGE_DIR: /code/storage_dev
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      ENRICHMENT_MODE: stub
+      DOSSIERLEX_SERVER_SECRET: ${DEV_SERVER_SECRET:?Set DEV_SERVER_SECRET in .env.dev}
+    volumes:
+      - ./backend:/code
+      - dev_storage:/code/storage_dev
+      - dev_filestore:/data/uploads_dev
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  worker_dev:
+    image: praticadebitiai-backend:latest
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis_dev:
+        condition: service_started
+      backend_dev:
+        condition: service_healthy
+    environment:
+      DOSSIERLEX_ENV: dev_isolated
+      DOSSIERLEX_LOCAL_DB_ONLY: "true"
+      DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DATABASE_URL: postgresql+psycopg://${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}@db_dev:5432/${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
+      REDIS_URL: redis://redis_dev:6379/0
+      STORAGE_BACKEND: local
+      STORAGE_LOCAL_PATH: /data/uploads_dev
+      STORAGE_DIR: /code/storage_dev
+      LLM_PROVIDER: lmstudio
+      LLM_FALLBACK_CHAIN: lmstudio
+      ALLOW_CLOUD_LLM_FALLBACK: "false"
+      LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
+      LMSTUDIO_MODEL: qwen/qwen3.8-27b
+      ENRICHMENT_MODE: stub
+      DOSSIERLEX_SERVER_SECRET: ${DEV_SERVER_SECRET:?Set DEV_SERVER_SECRET in .env.dev}
+    volumes:
+      - ./backend:/code
+      - dev_storage:/code/storage_dev
+      - dev_filestore:/data/uploads_dev
+    command: celery -A app.workers.celery_app worker --concurrency=1 --loglevel=info -Q default
+
+volumes:
+  dev_pgdata:
+  dev_filestore:
+  dev_storage:

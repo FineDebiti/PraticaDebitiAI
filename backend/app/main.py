@@ -1,6 +1,8 @@
 import re
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from app.config import settings
 from app.api.routes import router
 from app.api.client_card import router as card_router
 from app.api.studio_rules import router as rules_router
@@ -60,11 +62,39 @@ def _apply_cors_pna_headers(response: Response, origin: str, path: str = "") -> 
         response.headers["Access-Control-Allow-Origin"] = "*"
 
 
+_MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_WRITE_ON_GET_PATH_MARKERS = ("/preanalysis-report",)
+
+
+def _is_blocked_in_maintenance(method: str, path: str) -> bool:
+    upper_method = method.upper()
+    if upper_method in _MUTATING_METHODS:
+        return True
+    if upper_method == "GET" and any(marker in path for marker in _WRITE_ON_GET_PATH_MARKERS):
+        return True
+    return False
+
+
 @app.middleware("http")
 async def embed_security_headers(request: Request, call_next):
     origin = (request.headers.get("origin") or "").strip()
     if request.method == "OPTIONS":
         response = Response(status_code=204)
+        response.headers["Content-Security-Policy"] = EMBED_CSP
+        _apply_cors_pna_headers(response, origin, request.url.path)
+        return response
+
+    if settings.dossierlex_maintenance_readonly and _is_blocked_in_maintenance(request.method, request.url.path):
+        response = JSONResponse(
+            status_code=503,
+            content={
+                "detail": "DossierLex in modalità sola lettura per manutenzione / cutover.",
+                "maintenance_readonly": True,
+                "blocked_method": request.method.upper(),
+                "blocked_path": request.url.path,
+            },
+            headers={"Retry-After": "60"},
+        )
         response.headers["Content-Security-Policy"] = EMBED_CSP
         _apply_cors_pna_headers(response, origin, request.url.path)
         return response
