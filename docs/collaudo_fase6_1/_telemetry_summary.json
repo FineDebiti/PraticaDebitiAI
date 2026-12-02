@@ -1,0 +1,199 @@
+{
+  "no_qwen": [
+    {
+      "case_code": "SYN-A-ORDINARIA-SOPRA",
+      "version": 6,
+      "protocol": "A",
+      "sha256": "d33b1dc6cc2786c1f41675fb1ea8a5457d5f2c2a7865094832ce300799efa854",
+      "tech_pdf_bytes": 64986,
+      "cli_pdf_bytes": 45466,
+      "elapsed_s": 0.22
+    },
+    {
+      "case_code": "SYN-A-SEMPLIFICATA",
+      "version": 4,
+      "protocol": "A",
+      "sha256": "51b359492f22083fabce6c9ddb2be10ca8f7b942e51272d79cd5e6e4d191ad42",
+      "tech_pdf_bytes": 67005,
+      "cli_pdf_bytes": 45415,
+      "elapsed_s": 0.07
+    },
+    {
+      "case_code": "SYN-NON-SUPPORTATO",
+      "version": 3,
+      "protocol": "NEUTRO",
+      "sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+      "tech_pdf_bytes": 61263,
+      "cli_pdf_bytes": 44210,
+      "elapsed_s": 0.05
+    },
+    {
+      "case_code": "SYN-B-COMPLETA-SOPRA",
+      "version": 7,
+      "protocol": "B",
+      "sha256": "b6be9f8cd746d1092b0d3a799e30e411ba96d7d6e83f05aa752a3ed9958a32b9",
+      "tech_pdf_bytes": 65745,
+      "cli_pdf_bytes": 45551,
+      "elapsed_s": 0.08
+    },
+    {
+      "case_code": "SYN-B-MINORE-SOTTOSOGLIA",
+      "version": 4,
+      "protocol": "B",
+      "sha256": "2178681cc98e34313dd8008d45a6017ddf522272f197ad2baf2520b9a0e3bc06",
+      "tech_pdf_bytes": 65290,
+      "cli_pdf_bytes": 45318,
+      "elapsed_s": 0.07
+    },
+    {
+      "case_code": "SYN-B-INCOMPLETA-RICONC",
+      "version": 4,
+      "protocol": "B",
+      "sha256": "d13c8cdfa8578cf1b45a83bd5fe07e57533c5687ede417dec88f5b9b5aca490d",
+      "tech_pdf_bytes": 68082,
+      "cli_pdf_bytes": 46296,
+      "elapsed_s": 0.07
+    }
+  ],
+  "live_qwen": [
+    {
+      "label": "run1_A_ordinaria",
+      "case_code": "SYN-A-ORDINARIA-SOPRA",
+      "protocol": "A",
+      "version": 7,
+      "status": "VALIDATA",
+      "model": "qwen/qwen3.8-27b",
+      "attempts_used": 1,
+      "cloud_fallback_used": false,
+      "elapsed_s": 67.11,
+      "qwen_calls": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "stop",
+          "prompt_tokens": "6448",
+          "completion_tokens": "1381",
+          "total_tokens": "7829"
+        }
+      ],
+      "suspension_reasons": [],
+      "sha256": "e82c7d3b7d8bffa19bfb47d47ea6cc390958da0bbdfb03ad335727aea0d87f94"
+    },
+    {
+      "label": "run2_A_ordinaria_repeat",
+      "case_code": "SYN-A-ORDINARIA-SOPRA",
+      "protocol": "A",
+      "version": 8,
+      "status": "VALIDATA",
+      "model": "qwen/qwen3.8-27b",
+      "attempts_used": 1,
+      "cloud_fallback_used": false,
+      "elapsed_s": 45.94,
+      "qwen_calls": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "stop",
+          "prompt_tokens": "6448",
+          "completion_tokens": "1420",
+          "total_tokens": "7868"
+        }
+      ],
+      "suspension_reasons": [],
+      "sha256": "c7bf38eeb13c8dc7cbfd226f3c7441497e9489e5a32c4a3eb82121022797413a"
+    },
+    {
+      "label": "run3_A_semplificata",
+      "case_code": "SYN-A-SEMPLIFICATA",
+      "protocol": "A",
+      "version": 5,
+      "status": "VALIDATA",
+      "model": "qwen/qwen3.8-27b",
+      "attempts_used": 1,
+      "cloud_fallback_used": false,
+      "elapsed_s": 71.99,
+      "qwen_calls": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "stop",
+          "prompt_tokens": "6507",
+          "completion_tokens": "1623",
+          "total_tokens": "8130"
+        }
+      ],
+      "suspension_reasons": [],
+      "sha256": "7d167b18d458ca277e1b792fc192734c987a8f2bb1cffce0f03266588b475140"
+    },
+    {
+      "label": "run4_B_completa",
+      "case_code": "SYN-B-COMPLETA-SOPRA",
+      "protocol": "B",
+      "version": 8,
+      "status": "VALIDATA",
+      "model": "qwen/qwen3.8-27b",
+      "attempts_used": 1,
+      "cloud_fallback_used": false,
+      "elapsed_s": 61.88,
+      "qwen_calls": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "stop",
+          "prompt_tokens": "6643",
+          "completion_tokens": "1334",
+          "total_tokens": "7977"
+        }
+      ],
+      "suspension_reasons": [],
+      "sha256": "b309c8e3001f36235d61b7df51b727ce08bfac245ee59a480e97432db1db85e2"
+    },
+    {
+      "label": "run5_B_minore",
+      "case_code": "SYN-B-MINORE-SOTTOSOGLIA",
+      "protocol": "B",
+      "version": 5,
+      "status": "VALIDATA",
+      "model": "qwen/qwen3.8-27b",
+      "attempts_used": 1,
+      "cloud_fallback_used": false,
+      "elapsed_s": 72.47,
+      "qwen_calls": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "stop",
+          "prompt_tokens": "6624",
+          "completion_tokens": "1571",
+          "total_tokens": "8195"
+        }
+      ],
+      "suspension_reasons": [],
+      "sha256": "f1aeb395934bf1900e06cb6eeb0ba18cf8151c80bea7338725ddaeadc03e9738"
+    },
+    {
+      "label": "run6_B_riconc",
+      "case_code": "SYN-B-INCOMPLETA-RICONC",
+      "protocol": "B",
+      "version": 5,
+      "status": "VALIDATA",
+      "model": "qwen/qwen3.8-27b",
+      "attempts_used": 2,
+      "cloud_fallback_used": false,
+      "elapsed_s": 171.82,
+      "qwen_calls": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "length",
+          "prompt_tokens": "5735",
+          "completion_tokens": "3200",
+          "total_tokens": "8935"
+        },
+        {
+          "model": "qwen/qwen3.8-27b",
+          "finish_reason": "stop",
+          "prompt_tokens": "5935",
+          "completion_tokens": "1594",
+          "total_tokens": "7529"
+        }
+      ],
+      "suspension_reasons": [],
+      "sha256": "03fa24b33161d8f42b78aabf20f949076f7c332277a04bff4042427ea1d60410"
+    }
+  ]
+}

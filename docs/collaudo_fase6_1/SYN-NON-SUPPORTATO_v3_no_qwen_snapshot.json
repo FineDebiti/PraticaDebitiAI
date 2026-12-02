@@ -1,0 +1,1555 @@
+{
+  "dossier_meta": {
+    "dossier_id": "ccb826b5625f4ae2963b905329162165",
+    "case_id": "d6599dbcc76a42839090d4eaa3f39f7c",
+    "case_code": "SYN-NON-SUPPORTATO",
+    "version": 3,
+    "schema_version": "FASE5-DOSSIER-v1",
+    "assessment_date": "2026-11-30",
+    "generated_at": "2026-12-02T11:30:42.514586+00:00",
+    "dossier_sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+    "source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+    "source_state_current_match": true,
+    "source_state_stale_reason": null,
+    "publication_status": "BOZZA_INTERNA_NON_APPROVATA"
+  },
+  "sec01_identificazione": {
+    "epistemic_layer": "FATTO_VERIFICATO",
+    "client_name": "Zeta Trasporti Sintetica S.n.c.",
+    "client_tax_code": "SYN00000006",
+    "legal_form_detected": "societa_persone",
+    "legal_form_confirmed": null,
+    "legal_form_effective": "societa_persone",
+    "legal_form_label": "Società di persone (S.n.c. / S.a.s. / S.s.)",
+    "accounting_regime_detected": "non_documentato",
+    "accounting_regime_confirmed": null,
+    "accounting_regime_effective": "non_documentato",
+    "accounting_regime_label": "NON DOCUMENTATO",
+    "ccii_size_qualification": "non_determinabile",
+    "ccii_size_label": "NON DETERMINABILE",
+    "protocol_code": "NEUTRO",
+    "supported_by_protocol": false,
+    "profile_confirmed_at": null,
+    "ccii_metrics_by_year": {},
+    "source_refs": [
+      "ProtocolAssessment"
+    ]
+  },
+  "sec02_completezza_fascicolo": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "dossier_completeness_status": "in_raccolta",
+    "conclusivity_level": "DIAGNOSI_PRELIMINARE_DELIMITATA",
+    "source_inventory": {
+      "documents_total": 1,
+      "documents_ready": 1,
+      "documents_pending": 0,
+      "documents_error": 0,
+      "financial_statements_count": 0,
+      "tax_debt_statements_count": 0,
+      "credit_reports_count": 0,
+      "companies_client_count": 1,
+      "duplicate_groups_count": 0
+    },
+    "documenti_indispensabili_p0": [
+      {
+        "code": "GEN-P0-PROF",
+        "priority": "P0",
+        "title": "Conferma qualificazione giuridica e documentazione identificativa di base",
+        "status": "presente",
+        "document_acquired": true,
+        "document_processed_verified": true,
+        "content_sufficient": true,
+        "verification_stage": "sufficiente",
+        "missing_details": [
+          "Qualificazione giuridica incerta o profilo fuori perimetro A/B."
+        ],
+        "note": "Profilo 'societa_persone' privo di protocollo A/B operativo: richiesta verifica preliminare prima di qualsiasi inquadramento."
+      }
+    ],
+    "documenti_p1_p2": [
+      {
+        "code": "GEN-P1-DOCS",
+        "priority": "P1",
+        "title": "Documentazione debitoria (AdER, CR/banche) e reddituale/contabile",
+        "status": "mancante",
+        "document_acquired": false,
+        "document_processed_verified": false,
+        "content_sufficient": false,
+        "verification_stage": "mancante",
+        "missing_details": [],
+        "note": "Raccolta base in attesa di profilo dedicato."
+      }
+    ],
+    "decisioni_sospese": [
+      "Profilo società di persone (S.n.c./S.a.s./S.s.) rilevato: profilo dedicato futuro, non assimilabile a S.r.l. (Protocollo B) né a impresa individuale (Protocollo A).",
+      "Valutazione di accessibilità agli strumenti CCII dipendente dalle soglie ex art. 2 co. 1 lett. d) sospesa: qualificazione dimensionale 'NON DETERMINABILE'.",
+      "Regime contabile 'NON DOCUMENTATO': l'analisi economico-finanziaria completa richiede l'acquisizione dei documenti contabili/fiscali o la conferma manuale.",
+      "Completare la serie dei 3 bilanci annuali chiusi pertinenti per verificare l'art. 2 co. 1 lett. d) CCII.",
+      "Output delimitato a DIAGNOSI_PRELIMINARE_DELIMITATA (stato fascicolo='in_raccolta'; profilo non ancora confermato dall'operatore; profilo 'societa_persone' senza protocollo A/B operativo)."
+    ],
+    "source_refs": [
+      "ProtocolAssessment"
+    ]
+  },
+  "sec03_mappa_fonti": {
+    "epistemic_layer": "FATTO_VERIFICATO",
+    "sources": [
+      {
+        "source_ref": "Document:4ae97a35daef4946bdaac2c986d80fd5",
+        "source_kind": "documento",
+        "document_id": "4ae97a35daef4946bdaac2c986d80fd5",
+        "filename": "syn6_visura.pdf",
+        "doc_type": "visura_camerale",
+        "period": null,
+        "num_pages": 2,
+        "sha256": "343e6fd05f88030ea73c0f0904fbd594f8b0d6ccf84c5d75300e929cc3d73c58",
+        "duplicate_group": null,
+        "status": "elaborato"
+      }
+    ],
+    "duplicate_groups": [],
+    "total_documents": 1,
+    "allowed_source_refs": [
+      "CCII-ADR-01",
+      "CCII-ALL-01",
+      "CCII-CNC-01",
+      "CCII-CNC-02",
+      "CCII-CNC-MP",
+      "CCII-CNC-PREM",
+      "CCII-CNC-TF",
+      "CCII-CPQ-01",
+      "CCII-CS-01",
+      "CCII-DIM-01",
+      "CCII-PERI-CM",
+      "CCII-PERI-CONS",
+      "CCII-PERI-LC",
+      "CCII-PRO-CP",
+      "DebtLedger",
+      "Document:4ae97a35daef4946bdaac2c986d80fd5",
+      "ProtocolAssessment"
+    ]
+  },
+  "sec04_esposizioni_debitorie": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "stato_dato": "NON_VERIFICABILE_NULL",
+    "reconciliation_required": false,
+    "reconciliation_required_items": [],
+    "cr_reference_period": null,
+    "cr_temporal_status": "ASSENTE",
+    "cr_superseded_periods": [],
+    "cr_breakdown": {
+      "cassa_effettiva": null,
+      "rischi_di_firma": null,
+      "garanzie_prestate": null,
+      "accordato_inutilizzato": null
+    },
+    "key_totals": [
+      {
+        "metric_key": "debt_ledger.esposizioni_per_cassa_certe",
+        "label": "Esposizioni per cassa certe",
+        "value_eur": null,
+        "value_exact": "NULL",
+        "unit": "EUR",
+        "period": null,
+        "epistemic_layer": "CALCOLO_DETERMINISTICO",
+        "data_status": "NON_DISPONIBILE",
+        "source_refs": [
+          "DebtLedger"
+        ],
+        "notes": null
+      },
+      {
+        "metric_key": "debt_ledger.esposizioni_di_firma_e_garanzie",
+        "label": "Esposizioni di firma e garanzie",
+        "value_eur": null,
+        "value_exact": null,
+        "unit": "EUR",
+        "period": null,
+        "epistemic_layer": "CALCOLO_DETERMINISTICO",
+        "data_status": "NON_DISPONIBILE",
+        "source_refs": [
+          "DebtLedger"
+        ],
+        "notes": null
+      },
+      {
+        "metric_key": "debt_ledger.posizioni_contestate_sospese",
+        "label": "Posizioni contestate / sospese",
+        "value_eur": null,
+        "value_exact": null,
+        "unit": "EUR",
+        "period": null,
+        "epistemic_layer": "CALCOLO_DETERMINISTICO",
+        "data_status": "NON_DISPONIBILE",
+        "source_refs": [
+          "DebtLedger"
+        ],
+        "notes": null
+      },
+      {
+        "metric_key": "debt_ledger.piani_pagamento_residui",
+        "label": "Piani di pagamento residui",
+        "value_eur": null,
+        "value_exact": null,
+        "unit": "EUR",
+        "period": null,
+        "epistemic_layer": "CALCOLO_DETERMINISTICO",
+        "data_status": "NON_DISPONIBILE",
+        "source_refs": [
+          "DebtLedger"
+        ],
+        "notes": null
+      },
+      {
+        "metric_key": "debt_ledger.posizioni_documentate_cassa",
+        "label": "Posizioni documentate per cassa",
+        "value_eur": null,
+        "value_exact": null,
+        "unit": "EUR",
+        "period": null,
+        "epistemic_layer": "CALCOLO_DETERMINISTICO",
+        "data_status": "NON_DISPONIBILE",
+        "source_refs": [
+          "DebtLedger"
+        ],
+        "notes": null
+      },
+      {
+        "metric_key": "debt_ledger.posizioni_riferite_cassa",
+        "label": "Posizioni solo riferite (da verificare)",
+        "value_eur": null,
+        "value_exact": null,
+        "unit": "EUR",
+        "period": null,
+        "epistemic_layer": "CALCOLO_DETERMINISTICO",
+        "data_status": "NON_DISPONIBILE",
+        "source_refs": [
+          "DebtLedger"
+        ],
+        "notes": null
+      }
+    ],
+    "buckets": {
+      "tributari_contributivi": [],
+      "bancari_finanziari": [],
+      "fornitori_dipendenti": [],
+      "coobbligazioni_garanzie": [],
+      "contestate_eventuali_non_quantificate": [],
+      "cessioni_credito": [],
+      "estinte_e_piani_pagamento": []
+    },
+    "bucket_totals": {
+      "tributari_contributivi": 0.0,
+      "bancari_finanziari": 0.0,
+      "fornitori_dipendenti": 0.0,
+      "coobbligazioni_garanzie": 0.0,
+      "contestate_eventuali_non_quantificate": 0.0,
+      "cessioni_credito": 0.0,
+      "estinte_e_piani_pagamento": 0.0
+    },
+    "deduplication_log": [],
+    "reconciliation_notes": [],
+    "balance_sheet_comparison": {},
+    "missing_sources_to_acquire": []
+  },
+  "sec05_economico_patrimoniale": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "engine_version": "ProtocolFormulaEngine-v2-Fase2",
+    "ebitda_policy": "CNDCEC_2024: EBITDA = (A - B) + B10a + B10b + B10c; B10d, B12 e B13 visibili non neutralizzati",
+    "pfn_policy": "ESMA_2021_v39: PFN_PURA vs PFN_GESTIONALE riconciliate; zero duplicazione banche/AdER",
+    "key_metrics": [],
+    "annual_periods": [],
+    "interim_periods": [],
+    "triennial_variations": {
+      "status": "NON_VERIFICABILE_NULL",
+      "periods_compared": [],
+      "series": {},
+      "notes": "Servono almeno 2 esercizi annuali chiusi per calcolare variazioni economiche."
+    },
+    "fiscal_revenues_extracted": [],
+    "coherence_checks": [
+      {
+        "check_id": "COH-BIL-FISC",
+        "title": "Coerenza ricavi bilancio vs dichiarazioni fiscali",
+        "status": "NON_VERIFICABILE_NULL",
+        "delta": null,
+        "detail": "Mancano ricavi estratti comparabili nello stesso esercizio tra bilancio e dichiarazioni fiscali."
+      }
+    ],
+    "protocol_view": {
+      "protocol": null,
+      "status": "SOSPESO_PROFILO_NON_SUPPORTATO",
+      "effective_profile": "societa_persone",
+      "accounting_regime": "non_documentato",
+      "ccii_size_qualification": "non_determinabile",
+      "reason": "Il profilo 'societa_persone' non attiva automaticamente né il Protocollo A né il Protocollo B; sono disponibili i dati di ricognizione nel DebtLedger senza forzature giuridiche."
+    },
+    "null_fields": []
+  },
+  "sec06_rischi_e_limiti": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "epistemic_warning": "Gli indicatori economico-finanziari negativi segnalano esclusivamente tensioni, squilibri o rischi da approfondire e non costituiscono di per sé qualificazione giuridica di crisi o insolvenza.",
+    "indicatori_tensione_finanziaria": [],
+    "allerta_e_segnalazioni": [
+      {
+        "rule_code": "CCII-ALL-01",
+        "procedure_or_instrument": "Segnali di allarme precoce per gli adeguati assetti (Art. 3 co. 4 CCII)",
+        "normative_reference": "Art. 3, comma 4, lettere a), b), c), d), D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Valutazione adeguatezza assetti organizzativi/amministrativi/contabili ex art. 2086 c.c.",
+          "Verifica sostenibilità dei debiti sui 12 mesi successivi alla assessment_date."
+        ]
+      },
+      {
+        "rule_code": "CCII-CPQ-01",
+        "procedure_or_instrument": "Soglie di segnalazione dei creditori pubblici qualificati (Art. 25-novies CCII)",
+        "normative_reference": "Art. 25-novies, comma 1, lettere a), b), c), d), D.Lgs. 14/2019",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Verifica di eventuali rateizzazioni attive, sospensioni o definizioni agevolate escludenti la segnalazione.",
+          "Verifica di avvenuta ricezione segnalazioni PEC da parte di organo di controllo o imprenditore."
+        ]
+      }
+    ],
+    "limiti_valutazione": [
+      "Livello di conclusività Gate 0 limitato (DIAGNOSI_PRELIMINARE_DELIMITATA): fascicolo o profilo non ancora confermato integralmente.",
+      "Protocollo NEUTRO: perimetro non ancora supportato automaticamente per strumenti dedicati."
+    ],
+    "dati_non_disponibili": [
+      "Regime contabile effettivo NON DOCUMENTATO dai documenti/bilanci presenti.",
+      "Qualificazione dimensionale CCII NON DETERMINABILE sui dati attualmente disponibili."
+    ],
+    "avvertenze_riconciliazione": []
+  },
+  "sec07_strumenti_ccii": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "matrix_version": "DossierLex-CCII-Matrix-v3.0-Simulation",
+    "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+    "normative_version": "CCII-2026.11-v2",
+    "normative_snapshot_date": "2026-11-27",
+    "catalog_sha256": "c9ab2404b2bb9ccc235ccde1073c942f04d3b17e5caf9ef8d04c8d75aee8a15e",
+    "catalog_approval_summary": {
+      "total_rules": 14,
+      "pending_approval_count": 14,
+      "approved_count": 0,
+      "approved_but_inactive_count": 0,
+      "active_in_production_count": 0,
+      "suspended_legislative_count": 1,
+      "any_rule_active_in_production": false
+    },
+    "automatic_recommendation": null,
+    "human_gate_required": true,
+    "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+    "schede_valutazione": [
+      {
+        "rule_code": "CCII-DIM-01",
+        "procedure_or_instrument": "Qualificazione dimensionale Impresa Minore vs Impresa Non Minore",
+        "normative_reference": "Art. 2, comma 1, lettera d), D.Lgs. 14/2019",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, art. 2, co. 1, lett. d) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art2",
+        "normative_text_summary": "E' impresa minore l'impresa che presenta congiuntamente: attivo patrimoniale annuo <= EUR 300.000 nei tre esercizi antecedenti (o dall'inizio attivita se inferiore), ricavi <= EUR 200.000 nei medesimi esercizi, e ammontare di debiti anche non scaduti <= EUR 500.000. La verifica degli esercizi rilevanti resta distinta dalla verifica dell'ammontare complessivo dei debiti.",
+        "effective_from": "2022-07-15",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Verifica esercizi rilevanti incompleta (0/3 esercizi completi per attivo/ricavi/debiti) o serie non consecutiva/pertinente.",
+          "Ammontare dei debiti complessivi (anche non scaduti) non determinabile (NULL)."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Completezza esercizi pertinenti e ricostruzione affidabile debiti anche non scaduti"
+        ],
+        "missing_documents": [
+          "Completare la serie dei 3 bilanci annuali chiusi pertinenti per verificare l'art. 2 co. 1 lett. d) CCII.",
+          "Bilanci/dichiarazioni dei 3 esercizi antecedenti o visura data costituzione (< 3 anni)."
+        ],
+        "interpretive_considerations": [
+          "Verifica della pertinenza contabile dei ricavi straordinari/non ricorrenti e dei debiti contestati o postergati ex art. 2467 c.c.",
+          "Il superamento delle soglie dimensionali non equivale in alcun caso a stato di insolvenza (art. 2 co. 1 lett. b CCII)"
+        ],
+        "reserved_to_professional": [
+          "Verifica di eventuali componenti straordinarie, passività contestate, garanzie escutibili o data inizio attività.",
+          "Accertamento autonomo dello stato di crisi/insolvenza (il superamento delle soglie non determina insolvenza)."
+        ],
+        "suspended_decisions": [
+          "Qualificazione dimensionale art. 2 co. 1 lett. d) sospesa."
+        ],
+        "exceptions_and_transitional": [
+          "Periodo inferiore ai 3 esercizi ammissibile solo se documentata data di inizio attivita inferiore a 3 anni",
+          "Aggiornamento monetario periodico eventuale ex art. 2 co. 1 lett. d) gestibile tramite i parametri di questa scheda"
+        ],
+        "debt_perimeter_breakdown": {
+          "debiti_da_bilancio_eur": null,
+          "debiti_da_bilancio_periodo": null,
+          "debiti_da_bilancio_periodo_pertinente": false,
+          "debiti_da_bilancio_serie_annuale": [],
+          "posizioni_extrabilancio_eur": null,
+          "esposizioni_bancarie_eur": 0.0,
+          "esposizioni_finanziarie_per_cassa_eur": 0.0,
+          "debiti_tributari_contributivi_eur": 0.0,
+          "debiti_non_scaduti_eur": null,
+          "debiti_non_scaduti_documentati": false,
+          "differenze_non_riconciliate_eur": 0.0,
+          "indicatore_provvisorio_max_aggregati_eur": null,
+          "indicatore_provvisorio_stato": "NON_DETERMINABILE_NULL",
+          "indicatore_provvisorio_nota": "Nessun aggregato debitorio documentato utilizzabile (NULL).",
+          "massa_debitoria_documentata_eur": null,
+          "debiti_complessivi_anche_non_scaduti_eur": null,
+          "passivita_contestate_eur": 0.0,
+          "garanzie_non_escusse_eur": 0.0,
+          "importi_non_riconciliati": {
+            "ledger_stato_dato": "NON_VERIFICABILE_NULL",
+            "reconciliation_required_count": 0,
+            "reconciliation_codes": [],
+            "posizioni_riferite_cassa_eur": 0.0,
+            "posizioni_non_quantificate_count": 0,
+            "delta_cassa_vs_bilancio_eur": null,
+            "bilancio_vs_serie_delta_eur": null,
+            "component_deltas_unreconciled": [],
+            "differenze_non_riconciliate_eur": 0.0,
+            "has_unreconciled_amounts": false
+          },
+          "superamento_soglia_500k_certo": false,
+          "superamento_soglia_500k_fonti": [],
+          "dimostrazione_sotto_soglia_500k": false,
+          "has_bilancio_external_conflict": false,
+          "contested_pushes_over_500k": false,
+          "non_overdue_debt_perimeter_documented": false,
+          "debiti_complessivi_ricostruzione_affidabile": false
+        }
+      },
+      {
+        "rule_code": "CCII-ALL-01",
+        "procedure_or_instrument": "Segnali di allarme precoce per gli adeguati assetti (Art. 3 co. 4 CCII)",
+        "normative_reference": "Art. 3, comma 4, lettere a), b), c), d), D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, art. 3, co. 4 (come mod. da D.Lgs. 136/2024) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art3",
+        "normative_text_summary": "Costituiscono segnali per la previsione della crisi/insolvenza (anche prima della loro emersione): (a) debiti per retribuzioni scaduti da almeno 30gg > meta del monte salari mensile; (b) debiti fornitori scaduti da almeno 90gg > debiti non scaduti; (c) esposizioni bancarie/finanziarie scadute >60gg o sconfinate da almeno 60gg >= 5% del totale esposizioni; (d) superamento soglie creditori pubblici qualificati ex art. 25-novies.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Stato analitico lettere art. 3 co. 4: {'a_retribuzioni': 'NON_DETERMINABILE', 'b_fornitori': 'NON_DETERMINABILE', 'c_banche': 'NON_DETERMINABILE', 'd_cpq': 'NON_DETERMINABILE'}"
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Lett. a) Retribuzioni scadute >=30gg / monte salari mensile non documentati (NULL).",
+          "Lett. b) Partitario fornitori scaduti >=90gg vs non scaduti non documentato (NULL).",
+          "Lett. c) Anzianità scaduti/sconfinamenti bancari >=60gg non documentata (NULL).",
+          "Lett. d) Verifica completa dei 4 enti ex art. 25-novies parziale/mancante (NULL)."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [],
+        "missing_documents": [
+          "Libro Unico / prospetto paghe scadute >= 30gg e monte salari mensile.",
+          "Scadenzario fornitori distinto tra scaduto >= 90gg e non scaduto.",
+          "Centrale Rischi omogenea con evidenza scaduti/sconfinamenti >= 60gg rispetto al totale affidato/utilizzato.",
+          "Dettaglio anzianità scadenze AdER >90gg ed estratti INPS/INAIL/LIPE IVA."
+        ],
+        "interpretive_considerations": [
+          "Valutazione organica degli assetti organizzativi, amministrativi e contabili ex art. 2086 c.c. e art. 3 CCII",
+          "Distinzione tra ritardi episodici e squilibrio strutturale sui flussi prospettici a 12 mesi"
+        ],
+        "reserved_to_professional": [
+          "Valutazione adeguatezza assetti organizzativi/amministrativi/contabili ex art. 2086 c.c.",
+          "Verifica sostenibilità dei debiti sui 12 mesi successivi alla assessment_date."
+        ],
+        "suspended_decisions": [
+          "Accertamento negativo integrale dei segnali art. 3 co. 4 sospeso per dati mancanti."
+        ],
+        "exceptions_and_transitional": [
+          "Il D.Lgs. 136/2024 ha chiarito che i segnali operano anche prima della emersione conclamata della crisi o insolvenza",
+          "La presenza di segnali d'allarme non equivale automaticamente a stato di insolvenza"
+        ]
+      },
+      {
+        "rule_code": "CCII-CPQ-01",
+        "procedure_or_instrument": "Soglie di segnalazione dei creditori pubblici qualificati (Art. 25-novies CCII)",
+        "normative_reference": "Art. 25-novies, comma 1, lettere a), b), c), d), D.Lgs. 14/2019",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, art. 25-novies, co. 1 — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art25novies",
+        "normative_text_summary": "Segnalazioni PEC all'imprenditore e organo di controllo: INPS >90gg (>30% anno prec. e >EUR 15.000 con dipendenti; >EUR 5.000 senza dipendenti); INAIL >90gg (>EUR 5.000); Agenzia delle Entrate IVA LIPE (>EUR 5.000 e >=10% volume d'affari, comunque >EUR 20.000); AdER affidati autodichiarati/definitivi >90gg (>EUR 100.000 impresa individuale, >EUR 200.000 societa di persone, >EUR 500.000 altre societa).",
+        "effective_from": "2022-07-15",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Soglia AdER applicabile alla forma 'societa_persone': € 200,000.00 (scaduto > 90gg).",
+          "Esito per ente art. 25-novies: {'AdER': 'NON_DETERMINABILE', 'INPS': 'NON_DETERMINABILE', 'INAIL': 'NON_DETERMINABILE', 'AdE_IVA': 'NON_DETERMINABILE'}"
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Anzianità >90gg dei carichi AdER affidati (autodichiarati/definitivi) non documentata in fatto verificato.",
+          "Posizione INPS scaduta >90gg o presenza lavoratori subordinati/parasubordinati non documentata.",
+          "Posizione INAIL premi scaduti >90gg non documentata.",
+          "Debito IVA risultante da LIPE non documentato."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [],
+        "missing_documents": [
+          "Estratto analitico AdER con date notifica/affidamento >90gg rispetto a assessment_date.",
+          "Estratto contributivo INPS / DURC con ritardo >90gg e stato dipendenti.",
+          "Estratto conto assicurativo INAIL (>90gg).",
+          "Comunicazioni LIPE e prospetto versamenti IVA."
+        ],
+        "interpretive_considerations": [
+          "Verifica della sussistenza di rateizzazioni in bonis, definizioni agevolate o sospensioni giudiziali escludenti la segnalabilita",
+          "Valutazione della tempestivita delle segnalazioni PEC ricevute dall'organo di controllo/imprenditore"
+        ],
+        "reserved_to_professional": [
+          "Verifica di eventuali rateizzazioni attive, sospensioni o definizioni agevolate escludenti la segnalazione.",
+          "Verifica di avvenuta ricezione segnalazioni PEC da parte di organo di controllo o imprenditore."
+        ],
+        "suspended_decisions": [
+          "Verifica completa soglie art. 25-novies parzialmente sospesa."
+        ],
+        "exceptions_and_transitional": [
+          "Il superamento di una soglia ex art. 25-novies impone valutazione tempestiva degli assetti ma non costituisce prova automatica di insolvenza"
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-01",
+        "procedure_or_instrument": "Composizione Negoziata della Crisi — Imprese sopra soglia (Artt. 12-17 e 25-quinquies CCII)",
+        "normative_reference": "Artt. 12, 13, 17 e 25-quinquies, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, artt. 12-17 e 25-quinquies (mod. D.Lgs. 136/2024) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art12",
+        "normative_text_summary": "Accesso volontario e stragiudiziale alla nomina dell'esperto indipendente per l'imprenditore commerciale o agricolo in squilibrio patrimoniale o economico-finanziario (crisi o insolvenza reversibile) quando risulta ragionevolmente perseguibile il risanamento. Precluso ex art. 25-quinquies in pendenza di domande di regolazione presentate dall'imprenditore o entro 4 mesi dalla rinuncia.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Profilo imprenditoriale coerente (societa_persone)."
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Stato iscrizione attiva / non cancellazione dal Registro Imprese non verificato con fatto procedurale.",
+          "Qualifica dimensionale non determinabile (atteso completamento soglie art. 2).",
+          "Massa debitoria non accertata (DebtLedger=NON_VERIFICABILE_NULL).",
+          "EBITDA OIC 12 / situazione economica non pienamente verificati.",
+          "Art. 25-quinquies CCII: assenza di domande pendenti presentate dal debitore non documentata.",
+          "Art. 25-quinquies CCII: eventuale rinuncia a domande nei 4 mesi precedenti non verificata."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Assenza domande di regolazione pendenti presentate dal debitore (art. 25-quinquies)",
+          "Assenza di rinunce nei 4 mesi precedenti (art. 25-quinquies)"
+        ],
+        "missing_documents": [
+          "Visura CCIAA aggiornata o attestazione iscrizione attiva R.I."
+        ],
+        "interpretive_considerations": [
+          "Valutazione di ragionevole perseguibilita del risanamento e tenuta della continuita aziendale (EBITDA positivo non prova automaticamente risanabilita ne generazione di cassa)",
+          "Scelta strategica tra percorso stragiudiziale CNC e strumenti giudiziali (ADR/PRO/CP)"
+        ],
+        "reserved_to_professional": [
+          "Valutazione di ragionevole perseguibilità del risanamento e continuità aziendale (EBITDA positivo NON equivale a risanabilità).",
+          "Analisi strategica rispetto a strumenti giudiziali alternativi."
+        ],
+        "suspended_decisions": [
+          "Verifica definitiva accesso CCII-CNC-01 subordinata ai dati mancanti e alla valutazione di risanabilità."
+        ],
+        "exceptions_and_transitional": [
+          "Con il D.Lgs. 136/2024 l'istanza di liquidazione giudiziale proposta da terzi non impedisce la presentazione dell'istanza CNC"
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-02",
+        "procedure_or_instrument": "Composizione Negoziata della Crisi — Imprese sotto soglia (Art. 25-quater CCII)",
+        "normative_reference": "Art. 25-quater e art. 25-quinquies, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, art. 25-quater (mod. D.Lgs. 136/2024) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art25quater",
+        "normative_text_summary": "L'imprenditore commerciale e agricolo che possiede i requisiti di impresa minore puo chiedere la nomina dell'esperto indipendente in condizioni di squilibrio che rendono probabile la crisi o l'insolvenza se risulta ragionevolmente perseguibile il risanamento. Il co. 4 disciplina gli esiti possibili (inclusi concordato minore, liquidazione controllata, concordato semplificato; ADR per sola impresa agricola); il co. 5 estende in quanto compatibili le norme della CNC incluso art. 23 co. 2-bis.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Profilo imprenditoriale coerente (societa_persone)."
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Stato iscrizione attiva / non cancellazione dal Registro Imprese non verificato con fatto procedurale.",
+          "Qualifica dimensionale non determinabile (atteso esito bivio tra art. 12 e art. 25-quater).",
+          "Massa debitoria non accertata (DebtLedger=NON_VERIFICABILE_NULL).",
+          "EBITDA OIC 12 / situazione economica non pienamente verificati.",
+          "Art. 25-quinquies CCII: assenza di domande pendenti presentate dal debitore non documentata.",
+          "Art. 25-quinquies CCII: eventuale rinuncia a domande nei 4 mesi precedenti non verificata."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Assenza domande di regolazione pendenti presentate dal debitore (art. 25-quinquies)",
+          "Assenza di rinunce nei 4 mesi precedenti (art. 25-quinquies)"
+        ],
+        "missing_documents": [
+          "Visura CCIAA aggiornata o attestazione iscrizione attiva R.I."
+        ],
+        "interpretive_considerations": [
+          "Valutazione comparata tra CNC sotto soglia (art. 25-quater) e accesso diretto al Concordato Minore (art. 74) o Liquidazione Controllata (art. 268)",
+          "Verifica della ragionevole perseguibilita del risanamento oltre ai soli margini storici"
+        ],
+        "reserved_to_professional": [
+          "Valutazione di ragionevole perseguibilità del risanamento e continuità aziendale (EBITDA positivo NON equivale a risanabilità).",
+          "Analisi strategica rispetto a strumenti giudiziali alternativi."
+        ],
+        "suspended_decisions": [
+          "Verifica definitiva accesso CCII-CNC-02 subordinata ai dati mancanti e alla valutazione di risanabilità."
+        ],
+        "exceptions_and_transitional": [
+          "Gli accordi di ristrutturazione dei debiti ex art. 57 quale esito di art. 25-quater co. 4 sono riservati alla sola impresa agricola (con qualifica camerale/giuridica accertata, mai desunta dal solo ATECO)"
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-MP",
+        "procedure_or_instrument": "Misure protettive e cautelari nella Composizione Negoziata (Artt. 18-19 CCII)",
+        "normative_reference": "Artt. 18 e 19, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, artt. 18 e 19 (mod. D.Lgs. 136/2024) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art18",
+        "normative_text_summary": "Le misure protettive non conseguono automaticamente all'avvio della CNC: richiedono espressa istanza pubblicata nel R.I. unitamente all'accettazione dell'esperto, deposito di ricorso al Tribunale entro il giorno successivo alla pubblicazione (art. 19 co. 1, a pena di inefficacia) e ordinanza di conferma/modifica per una durata da 30 a 120 giorni, prorogabile fino a un massimo di 240 giorni.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Le misure protettive NON sono automatiche con la CNC: nessuna istanza pubblicata nel R.I. e nessun ricorso al Tribunale documentati."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [],
+        "missing_documents": [
+          "Istanza misure protettive pubblicata R.I. + ricorso Tribunale entro il giorno successivo."
+        ],
+        "interpretive_considerations": [
+          "Opportunita di misure protettive selettive vs erga omnes e rischio di revoca giudiziale per sproporzione o assenza di trattative serie",
+          "Effetti sugli affidamenti e sui contratti bancari ex art. 18 co. 5 e 5-bis CCII"
+        ],
+        "reserved_to_professional": [
+          "Valutazione sull'opportunità di chiedere misure protettive selettive o generali e sostenibilità verso il ceto bancario.",
+          "Ricordare che i diritti di credito dei lavoratori sono esclusi ex lege (art. 18 co. 3)."
+        ],
+        "suspended_decisions": [
+          "Verifica efficacia delle misure protettive rimessa ad istanza, Tribunale e professionista."
+        ],
+        "exceptions_and_transitional": [
+          "I diritti di credito dei lavoratori sono esclusi ex lege dalle misure protettive (art. 18 co. 3)"
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-PREM",
+        "procedure_or_instrument": "Misure premiali fiscali e rateazione 72/120 rate in CNC (Art. 25-bis CCII)",
+        "normative_reference": "Art. 25-bis, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024); Circolare AdE 5/E 2026",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, art. 25-bis (mod. D.Lgs. 136/2024) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art25bis",
+        "normative_text_summary": "Subordinatamente a un esito idoneo della CNC (contratto/accordi pubblicati nel R.I.), l'Agenzia delle Entrate (e NON l'esperto) concede riduzione di interessi/sanzioni e un piano di rateazione fino a 72 rate mensili (estendibile fino a 120 rate in caso di comprovata e grave situazione di difficolta con istanza sottoscritta anche dall'esperto) per le somme dovute e non ancora iscritte a ruolo.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Perimetro tributario non definitivamente accertato (DebtLedger.stato_dato=NON_VERIFICABILE_NULL): impossibile distinguere con certezza tributi non a ruolo vs carichi AdER.",
+          "Esito idoneo della CNC (contratto/accordi pubblicati nel R.I.) non ancora documentato."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Raggiungimento di esito idoneo CNC e approvazione AdE"
+        ],
+        "missing_documents": [],
+        "interpretive_considerations": [
+          "Verifica della 'comprovata e grave situazione di difficolta' e valutazione discrezionale di AdE sulla solvibilita prospettica (Circ. AdE 5/E 2026)",
+          "Rischio di decadenza automatica in caso di omesso versamento rateale o apertura liquidazione giudiziale"
+        ],
+        "reserved_to_professional": [
+          "Verifica di 'comprovata e grave situazione di difficoltà' per eventuale estensione a 120 rate ex art. 25-bis co. 4.",
+          "Valutazione discrezionale rimessa all'Agenzia delle Entrate (Circ. 5/E 2026); l'esperto sottoscrive l'istanza ma non concede il beneficio."
+        ],
+        "suspended_decisions": [
+          "Applicabilità effettiva delle misure premiali subordinata all'esito della CNC e all'AdE."
+        ],
+        "exceptions_and_transitional": [
+          "Per i carichi gia iscritti a ruolo occorre verificare gli strumenti ordinari di rateazione ex art. 19 D.P.R. 602/1973 o la transazione fiscale ove ammissibile"
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-TF",
+        "procedure_or_instrument": "Accordo transattivo sui debiti tributari nella CNC (Art. 23 co. 2-bis CCII e Art. 4 D.Lgs. 147/2026)",
+        "normative_reference": "Art. 23, comma 2-bis, D.Lgs. 14/2019 (introd. D.Lgs. 136/2024; mod. Art. 4 D.Lgs. 7 agosto 2026, n. 147)",
+        "official_source_citation": "D.Lgs. 14/2019, art. 23, co. 2-bis (D.Lgs. 136/2024) e D.Lgs. 7 agosto 2026, n. 147, art. 4 (G.U. n. 185 dell'11/08/2026, S.O. n. 30) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art23",
+        "normative_text_summary": "Nel corso della CNC l'imprenditore puo formulare alle agenzie fiscali, ad AdER e (dal 12/08/2026 ex art. 4 D.Lgs. 147/2026) alle Regioni e agli enti locali una proposta di accordo transattivo per il pagamento parziale o dilazionato dei debiti tributari e accessori. Esclusi i tributi costituenti risorse proprie UE e i contributi INPS/INAIL. Non opera il cram-down. Richiede relazione del professionista indipendente sulla convenienza rispetto alla liquidazione giudiziale e relazione del revisore legale sulla completezza e veridicita dei dati.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Alla assessment_date (2026-11-30 >= 2026-08-12) vige l'Art. 4 D.Lgs. 147/2026 (estensione accordo art. 23 co. 2-bis ai tributi di Regioni, Comuni, Province e Città metropolitane)."
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Base debitoria fiscale non accertata (DebtLedger.stato_dato=NON_VERIFICABILE_NULL): impossibile qualificare il perimetro dell'accordo ex art. 23 co. 2-bis.",
+          "Mancano le relazioni obbligatorie ex art. 23 co. 2-bis (professionista indipendente su convenienza vs LG + revisore legale su completezza e veridicità dati aziendali)."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Assenza di cram-down: richiesto consenso espresso dell'Amministrazione Finanziaria / ente locale"
+        ],
+        "missing_documents": [
+          "Relazione di convenienza ex art. 23 co. 2-bis + relazione di veridicità del revisore legale."
+        ],
+        "interpretive_considerations": [
+          "Convenienza della proposta rispetto allo scenario di liquidazione giudiziale",
+          "Probabilita negoziale di adesione volontaria dell'Amministrazione Finanziaria o dell'ente territoriale (assenza di omologazione forzosa)",
+          "Verifica dell'organo competente alla sottoscrizione per Comuni, Province, Citta metropolitane e Regioni e del profilo temporale per CNC pendenti ante 12/08/2026"
+        ],
+        "reserved_to_professional": [
+          "Convenienza della proposta rispetto alla liquidazione giudiziale e gestione separata dei debiti INPS/INAIL.",
+          "Per tributi locali (Art. 4 D.Lgs. 147/2026): verifica organo competente alla sottoscrizione e profili transitori se CNC ante 12/08/2026."
+        ],
+        "suspended_decisions": [
+          "Praticabilità effettiva della transazione tributaria in CNC subordinata a consenso ente e relazioni."
+        ],
+        "exceptions_and_transitional": [
+          "Art. 4 D.Lgs. 147/2026 in vigore dal 12/08/2026 senza differimenti al 2027; se la CNC risulta gia pendente ante 12/08/2026 e richiesta verifica professionale sul regime temporale e sull'organo deliberante dell'ente locale"
+        ]
+      },
+      {
+        "rule_code": "CCII-CS-01",
+        "procedure_or_instrument": "Concordato semplificato per la liquidazione del patrimonio (Art. 25-sexies CCII)",
+        "normative_reference": "Art. 25-sexies e art. 25-quater, comma 4, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 12 gennaio 2019, n. 14, art. 25-sexies (mod. D.Lgs. 136/2024) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art25sexies",
+        "normative_text_summary": "Quando l'esperto nella relazione finale dichiara che le trattative si sono svolte secondo correttezza e buona fede e che le soluzioni ex art. 23, co. 1 e 2, lett. a) e b) non sono praticabili, l'imprenditore puo presentare nei 60 giorni perentori successivi alla comunicazione ex art. 17 co. 8 una proposta di concordato per cessione dei beni con piano di liquidazione e documenti art. 39. Senza voto dei creditori; richiede assenza di pregiudizio rispetto alla liquidazione giudiziale e utilita per ciascun creditore.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_SODDISFATTO",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_SODDISFATTO",
+        "procedural_requirement_status": "NON_SODDISFATTO",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [
+          "Concordato semplificato (art. 25-sexies) NON accessibile in via diretta: nessuna CNC svolta/documentata."
+        ],
+        "indeterminable_requirements": [],
+        "blocking_conditions_verified": [
+          "Mancanza di previa Composizione Negoziata svolta (art. 25-sexies co. 1 CCII)."
+        ],
+        "blocking_conditions_unverified": [],
+        "missing_documents": [],
+        "interpretive_considerations": [
+          "Sussistenza di un'effettiva utilita per ciascun creditore (anche chirografario)",
+          "Test comparativo di non deteriore trattamento rispetto alla liquidazione giudiziale o controllata"
+        ],
+        "reserved_to_professional": [
+          "Verifica dell'utilità ritraibile per ciascun creditore e comparazione rispetto alla liquidazione giudiziale/controllata.",
+          "Predisposizione proposta per cessione dei beni, piano di liquidazione e documenti art. 39 entro 60 giorni."
+        ],
+        "suspended_decisions": [
+          "Accesso al concordato semplificato subordinato a relazione finale esperto conforme e termine perentorio."
+        ],
+        "exceptions_and_transitional": [
+          "Accessibile anche alle imprese sotto soglia all'esito negativo della CNC ex art. 25-quater co. 4"
+        ]
+      },
+      {
+        "rule_code": "CCII-ADR-01",
+        "procedure_or_instrument": "Accordi di ristrutturazione dei debiti e Transazione fiscale/contributiva (Artt. 57, 60, 61, 63 CCII e Art. 4 D.Lgs. 147/2026)",
+        "normative_reference": "Artt. 57, 60, 61 e 63, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024 e Art. 4 D.Lgs. 147/2026)",
+        "official_source_citation": "D.Lgs. 14/2019, artt. 57, 60, 61, 63 (D.Lgs. 136/2024) e D.Lgs. 147/2026, art. 4 (G.U. n. 185/2026) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art57",
+        "normative_text_summary": "Accordi stipulati con creditori rappresentanti almeno il 60% dei crediti (30% negli ADR agevolati ex art. 60; efficacia estesa ex art. 61) con integrale pagamento dei creditori estranei nei termini di legge e attestazione di un professionista indipendente. Ex art. 63 CCII e ammessa la transazione su tributi erariali, contributi previdenziali/assistenziali (INPS/INAIL) e — dal 12/08/2026 ex Art. 4 D.Lgs. 147/2026 — tributi regionali e locali, anche mediante omologazione forzosa (cram-down) al ricorrere dei requisiti di legge.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Dal 12/08/2026 (Art. 4 D.Lgs. 147/2026) l'art. 63 e il relativo cram-down si estendono anche a Regioni ed enti locali."
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Qualifica dimensionale non determinabile: verifica soglie art. 2 necessaria per ADR.",
+          "Assenza di cancellazione dal R.I. (art. 33 co. 4) non verificata su fatto documentale.",
+          "Massa debitoria non accertata (DebtLedger.stato_dato=NON_VERIFICABILE_NULL): impossibile calcolare maggioranze 60%/30% e convenienza art. 63.",
+          "Situazione economica / EBITDA non pienamente verificati per sostenibilità pagamento integrale estranei."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Adesioni creditori >=60% (o 30%), pagamento integrale estranei e attestazione indipendente"
+        ],
+        "missing_documents": [
+          "Visura CCIAA aggiornata.",
+          "Piano finanziario con copertura integrale creditori estranei",
+          "Perizia attivo per test convenienza art. 63"
+        ],
+        "interpretive_considerations": [
+          "Raggiungibilita delle adesioni (60% / 30% / categorie omogenee art. 61) e sostenibilita del pagamento integrale degli estranei entro 120 giorni",
+          "Sussistenza delle condizioni cumulative per il cram-down fiscale, contributivo e locale ex art. 63 co. 4 (determinanza, assenza finalita elusiva, convenienza vs LG)"
+        ],
+        "reserved_to_professional": [
+          "Valutazione fattibilità negoziale delle adesioni (60%/30%) ed eventuale efficacia estesa art. 61.",
+          "Verifica requisiti specifici cram-down fiscale/contributivo/locale ex art. 63 co. 4."
+        ],
+        "suspended_decisions": [
+          "Omologabilità ADR e transazione art. 63 rimesse a negoziazione, attestazione e Tribunale."
+        ],
+        "exceptions_and_transitional": [
+          "Art. 4 D.Lgs. 147/2026 estende l'art. 63 e il relativo cram-down ai tributi regionali e locali dal 12/08/2026 (con verifica regime pendenti ante 12/08/2026)"
+        ]
+      },
+      {
+        "rule_code": "CCII-PRO-CP",
+        "procedure_or_instrument": "Piano di ristrutturazione omologato (PRO) e Concordato preventivo (Artt. 64-bis, 84, 88, 112 CCII e Art. 4 D.Lgs. 147/2026)",
+        "normative_reference": "Artt. 64-bis, 84, 88 e 112, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024 e Art. 4 D.Lgs. 147/2026)",
+        "official_source_citation": "D.Lgs. 14/2019, artt. 64-bis, 84, 88, 112 (D.Lgs. 136/2024) e D.Lgs. 147/2026, art. 4 (G.U. n. 185/2026) — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art84",
+        "normative_text_summary": "Strumenti giudiziali riservati agli imprenditori commerciali soggetti a liquidazione giudiziale (sopra soglia): PRO ex art. 64-bis (approvazione unanime delle classi, libera distribuzione) e Concordato Preventivo ex art. 84 (in continuita aziendale diretta/indiretta ovvero liquidatorio con apporto risorse esterne >=10% e soddisfazione >=20% dei chirografari). Artt. 64-bis, 88 e 112 disciplinano il trattamento dei crediti tributari (inclusi regionali e locali dal 12/08/2026 ex Art. 4 D.Lgs. 147/2026) e contributivi e la ristrutturazione trasversale.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [
+          "Dal 12/08/2026 (Art. 4 D.Lgs. 147/2026) artt. 64-bis e 88 includono anche tributi regionali e locali."
+        ],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Qualifica dimensionale non determinabile.",
+          "Massa debitoria non accertata (DebtLedger.stato_dato=NON_VERIFICABILE_NULL)."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Piano ex art. 87, classamento creditori e attestazione professionista indipendente"
+        ],
+        "missing_documents": [
+          "Piano economico-finanziario e formazione classi creditori",
+          "Relazione di stima del valore di liquidazione"
+        ],
+        "interpretive_considerations": [
+          "Scelta giuridico-strategica tra continuita diretta/indiretta, concordato liquidatorio e PRO",
+          "Sostenibilita delle classi, rispetto del miglior soddisfacimento rispetto alla LG e presupposti ex artt. 88 e 112 CCII"
+        ],
+        "reserved_to_professional": [
+          "Scelta fra Concordato Preventivo in continuità (diretta/indiretta), Concordato liquidatorio (10%/20%) e PRO (art. 64-bis).",
+          "Valutazione sostenibilità del piano e condizioni ex artt. 88 e 112 CCII (un EBITDA positivo non dimostra continuità)."
+        ],
+        "suspended_decisions": [
+          "Accessibilità concreta e scelta dello strumento giudiziale rimesse al professionista."
+        ],
+        "exceptions_and_transitional": [
+          "Art. 4 D.Lgs. 147/2026 estende artt. 64-bis, 88 e 245 ai tributi regionali e locali dal 12/08/2026"
+        ]
+      },
+      {
+        "rule_code": "CCII-PERI-CM",
+        "procedure_or_instrument": "[PERIMETRO NON SUPPORTATO A/B] Concordato minore (Artt. 74 ss. e Art. 33 co. 4 CCII)",
+        "normative_reference": "Art. 74 ss. e Art. 33, comma 4, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024; Cass. Sez. I n. 20141/2026)",
+        "official_source_citation": "D.Lgs. 14/2019, artt. 33 co. 4 e 74 ss. (mod. D.Lgs. 136/2024); Circolare AdE 9/E del 21/10/2026 — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art74",
+        "normative_text_summary": "Procedura da sovraindebitamento riservata ai debitori sovraindebitati diversi dal consumatore (imprenditore minore, imprenditore agricolo, professionista, start-up innovativa) in continuita (liquidatorio solo con apporto esterno apprezzabile). Ai sensi dell'art. 33 co. 4 CCII la domanda presentata dall'imprenditore cancellato dal Registro delle Imprese e inammissibile in ogni caso (anche individuale e liquidatorio).",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Qualifica dimensionale o stato iscrizione/cancellazione R.I. non determinabile."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Verifica assenza atti in frode (art. 77) e continuità / risorse esterne"
+        ],
+        "missing_documents": [
+          "Visura CCIAA storica/aggiornata + verifica soglie art. 2 CCII."
+        ],
+        "interpretive_considerations": [
+          "Valutazione comparata tra CNC sotto soglia (art. 25-quater) e Concordato Minore (art. 74)",
+          "Verifica meritevolezza, assenza atti in frode (art. 77) e apporto risorse esterne"
+        ],
+        "reserved_to_professional": [
+          "Inquadramento nel perimetro sovraindebitamento (OCC) e scelta tra CNC sotto soglia (art. 25-quater) e Concordato Minore (art. 74).",
+          "Verifica puntuale della continuità aziendale/professionale o dell'apporto esterno nel concordato liquidatorio."
+        ],
+        "suspended_decisions": [
+          "Perimetro non supportato da motore piani A/B in Fase 3: valutazione rimessa al professionista."
+        ],
+        "exceptions_and_transitional": [
+          "Perimetro delimitato informativo: DossierLex non attiva un motore completo di piani ex art. 74 in Fase 3 ed evita assimilazioni ai Protocolli A/B"
+        ]
+      },
+      {
+        "rule_code": "CCII-PERI-CONS",
+        "procedure_or_instrument": "[PERIMETRO NON SUPPORTATO A/B] Ristrutturazione dei debiti del consumatore (Art. 67 ss. CCII)",
+        "normative_reference": "Art. 67 ss. e Art. 2, comma 1, lettera e), D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 14/2019, artt. 2 co. 1 lett. e) e 67 ss. (mod. D.Lgs. 136/2024); Circolare AdE 9/E del 21/10/2026 — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art67",
+        "normative_text_summary": "Procedura riservata esclusivamente alla persona fisica che agisce per scopi estranei all'attivita imprenditoriale, commerciale, artigiana o professionale eventualmente svolta (consumatore ex art. 2 co. 1 lett. e), incluse le obbligazioni del socio estranee ai debiti sociali. Prevista moratoria fino a 2 anni sui privilegiati e assenza di voto dei creditori.",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_SODDISFATTO",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "NON_SODDISFATTO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_SODDISFATTO",
+        "procedural_requirement_status": "NON_APPLICABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [
+          "Profilo 'societa_persone' non è una persona fisica consumatore ex art. 2 co. 1 lett. e) CCII."
+        ],
+        "indeterminable_requirements": [],
+        "blocking_conditions_verified": [
+          "Soggetto esercente attività d'impresa o ente collettivo (escluso da art. 67 CCII)."
+        ],
+        "blocking_conditions_unverified": [],
+        "missing_documents": [],
+        "interpretive_considerations": [
+          "Qualificazione di eventuali debiti promiscui o fideiussioni rilasciate a favore di societa partecipate/amministrate",
+          "Verifica della meritevolezza ex art. 69 CCII"
+        ],
+        "reserved_to_professional": [
+          "Verifica solo per eventuale persona fisica coobbligata/socio con debiti esclusivamente personali."
+        ],
+        "suspended_decisions": [],
+        "exceptions_and_transitional": [
+          "Perimetro delimitato informativo per separare rigorosamente i consumatori dai Protocolli A/B"
+        ]
+      },
+      {
+        "rule_code": "CCII-PERI-LC",
+        "procedure_or_instrument": "[PERIMETRO NON SUPPORTATO A/B] Liquidazione controllata del sovraindebitato (Art. 268 ss. e Art. 33 co. 1-bis CCII)",
+        "normative_reference": "Art. 268 ss. e Art. 33, comma 1-bis, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "official_source_citation": "D.Lgs. 14/2019, artt. 33 co. 1-bis e 268 ss. (mod. D.Lgs. 136/2024); Circolare AdE 9/E del 21/10/2026 — Normattiva",
+        "official_source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2019-01-12;14~art268",
+        "normative_text_summary": "Procedura liquidatoria per debitori sovraindebitati non soggetti a liquidazione giudiziale (consumatore, professionista, impresa minore, imprenditore agricolo), distinguendo nettamente: (1) istanza del debitore (co. 1: stato di sovraindebitamento, nessuna soglia minima di debito, accessibile anche all'imprenditore individuale cancellato ex art. 33 co. 1-bis); (2) istanza di creditore/PM (co. 2-3: richiede insolvenza, debiti scaduti e non pagati >= EUR 50.000, e non si apre contro persona fisica se l'OCC attesta impossibilita di acquisire attivo distribuibile).",
+        "effective_from": "2024-09-28",
+        "normatively_effective_at_assessment_date": true,
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "can_execute_under_current_mode": true,
+        "normative_version": "CCII-2026.11-v2",
+        "rule_version": "1.0.0",
+        "verified_at": "2026-11-27",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "execution_status": "SIMULAZIONE_VALUTATA",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "professional_evaluation_required": true,
+        "outcome_disclaimer": "L'esito 'VERIFICATO' attesta esclusivamente i requisiti formali/documentali controllabili sulle fonti disponibili alla data di valutazione e NON costituisce ammissione certa né raccomandazione procedurale automatica (decisione riservata al professionista — Human Gate).",
+        "satisfied_requirements": [],
+        "missing_requirements": [],
+        "indeterminable_requirements": [
+          "Qualifica non fallibile (impresa minore vs non minore) non ancora definita per distinguere Liquidazione Controllata vs Giudiziale.",
+          "Soggetto istante non specificato: per istanza del debitore nessuna soglia minima (art. 268 co. 1); per istanza di creditore/PM occorrono debiti scaduti >= € 50.000, insolvenza e verifica OCC ex co. 2–3."
+        ],
+        "blocking_conditions_verified": [],
+        "blocking_conditions_unverified": [
+          "Relazione OCC (art. 269) e verifica presupposti esdebitazione (solo persona fisica)"
+        ],
+        "missing_documents": [],
+        "interpretive_considerations": [
+          "Valutazione comparativa rispetto a CNC sotto soglia / Concordato Minore / Ristrutturazione del consumatore",
+          "Verifica delle prospettive di esdebitazione (art. 282; art. 283 riservato alla sola persona fisica meritevole incapiente, mai alle S.r.l.)"
+        ],
+        "reserved_to_professional": [
+          "Valutazione comparata tra Liquidazione Controllata e soluzioni conservative (CNC sotto soglia / Concordato Minore / art. 67).",
+          "Verifica accesso all'esdebitazione ex art. 282 o art. 283 CCII (esclusivamente per persona fisica, mai per S.r.l.)."
+        ],
+        "suspended_decisions": [
+          "Perimetro informativo: apertura e strategia liquidatoria riservate al professionista e all'OCC."
+        ],
+        "exceptions_and_transitional": [
+          "Eventuali interventi normativi di fine 2026 in sede di conversione (es. D.L. 168/2026 su artt. 272 e 283 CCII) restano isolati nella sezione SUSPENDED finche non definitivi e approvati"
+        ]
+      }
+    ],
+    "strumenti_con_presupposti_formali_da_approfondire": [],
+    "strumenti_esclusi_su_fatti_documentati": [
+      {
+        "rule_code": "CCII-CS-01",
+        "procedure_or_instrument": "Concordato semplificato per la liquidazione del patrimonio (Art. 25-sexies CCII)",
+        "normative_reference": "Art. 25-sexies e art. 25-quater, comma 4, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_SODDISFATTO",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_SODDISFATTO",
+        "procedural_requirement_status": "NON_SODDISFATTO",
+        "reserved_to_professional": [
+          "Verifica dell'utilità ritraibile per ciascun creditore e comparazione rispetto alla liquidazione giudiziale/controllata.",
+          "Predisposizione proposta per cessione dei beni, piano di liquidazione e documenti art. 39 entro 60 giorni."
+        ]
+      }
+    ],
+    "strumenti_sospesi_dati_insufficienti": [
+      {
+        "rule_code": "CCII-DIM-01",
+        "procedure_or_instrument": "Qualificazione dimensionale Impresa Minore vs Impresa Non Minore",
+        "normative_reference": "Art. 2, comma 1, lettera d), D.Lgs. 14/2019",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Verifica di eventuali componenti straordinarie, passività contestate, garanzie escutibili o data inizio attività.",
+          "Accertamento autonomo dello stato di crisi/insolvenza (il superamento delle soglie non determina insolvenza)."
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-01",
+        "procedure_or_instrument": "Composizione Negoziata della Crisi — Imprese sopra soglia (Artt. 12-17 e 25-quinquies CCII)",
+        "normative_reference": "Artt. 12, 13, 17 e 25-quinquies, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Valutazione di ragionevole perseguibilità del risanamento e continuità aziendale (EBITDA positivo NON equivale a risanabilità).",
+          "Analisi strategica rispetto a strumenti giudiziali alternativi."
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-02",
+        "procedure_or_instrument": "Composizione Negoziata della Crisi — Imprese sotto soglia (Art. 25-quater CCII)",
+        "normative_reference": "Art. 25-quater e art. 25-quinquies, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Valutazione di ragionevole perseguibilità del risanamento e continuità aziendale (EBITDA positivo NON equivale a risanabilità).",
+          "Analisi strategica rispetto a strumenti giudiziali alternativi."
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-MP",
+        "procedure_or_instrument": "Misure protettive e cautelari nella Composizione Negoziata (Artt. 18-19 CCII)",
+        "normative_reference": "Artt. 18 e 19, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Valutazione sull'opportunità di chiedere misure protettive selettive o generali e sostenibilità verso il ceto bancario.",
+          "Ricordare che i diritti di credito dei lavoratori sono esclusi ex lege (art. 18 co. 3)."
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-PREM",
+        "procedure_or_instrument": "Misure premiali fiscali e rateazione 72/120 rate in CNC (Art. 25-bis CCII)",
+        "normative_reference": "Art. 25-bis, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024); Circolare AdE 5/E 2026",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Verifica di 'comprovata e grave situazione di difficoltà' per eventuale estensione a 120 rate ex art. 25-bis co. 4.",
+          "Valutazione discrezionale rimessa all'Agenzia delle Entrate (Circ. 5/E 2026); l'esperto sottoscrive l'istanza ma non concede il beneficio."
+        ]
+      },
+      {
+        "rule_code": "CCII-CNC-TF",
+        "procedure_or_instrument": "Accordo transattivo sui debiti tributari nella CNC (Art. 23 co. 2-bis CCII e Art. 4 D.Lgs. 147/2026)",
+        "normative_reference": "Art. 23, comma 2-bis, D.Lgs. 14/2019 (introd. D.Lgs. 136/2024; mod. Art. 4 D.Lgs. 7 agosto 2026, n. 147)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Convenienza della proposta rispetto alla liquidazione giudiziale e gestione separata dei debiti INPS/INAIL.",
+          "Per tributi locali (Art. 4 D.Lgs. 147/2026): verifica organo competente alla sottoscrizione e profili transitori se CNC ante 12/08/2026."
+        ]
+      },
+      {
+        "rule_code": "CCII-ADR-01",
+        "procedure_or_instrument": "Accordi di ristrutturazione dei debiti e Transazione fiscale/contributiva (Artt. 57, 60, 61, 63 CCII e Art. 4 D.Lgs. 147/2026)",
+        "normative_reference": "Artt. 57, 60, 61 e 63, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024 e Art. 4 D.Lgs. 147/2026)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Valutazione fattibilità negoziale delle adesioni (60%/30%) ed eventuale efficacia estesa art. 61.",
+          "Verifica requisiti specifici cram-down fiscale/contributivo/locale ex art. 63 co. 4."
+        ]
+      },
+      {
+        "rule_code": "CCII-PRO-CP",
+        "procedure_or_instrument": "Piano di ristrutturazione omologato (PRO) e Concordato preventivo (Artt. 64-bis, 84, 88, 112 CCII e Art. 4 D.Lgs. 147/2026)",
+        "normative_reference": "Artt. 64-bis, 84, 88 e 112, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024 e Art. 4 D.Lgs. 147/2026)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Scelta fra Concordato Preventivo in continuità (diretta/indiretta), Concordato liquidatorio (10%/20%) e PRO (art. 64-bis).",
+          "Valutazione sostenibilità del piano e condizioni ex artt. 88 e 112 CCII (un EBITDA positivo non dimostra continuità)."
+        ]
+      }
+    ],
+    "perimetro_non_supportato_sovraindebitamento": [
+      {
+        "rule_code": "CCII-PERI-CM",
+        "procedure_or_instrument": "[PERIMETRO NON SUPPORTATO A/B] Concordato minore (Artt. 74 ss. e Art. 33 co. 4 CCII)",
+        "normative_reference": "Art. 74 ss. e Art. 33, comma 4, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024; Cass. Sez. I n. 20141/2026)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "NON_DETERMINABILE",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Inquadramento nel perimetro sovraindebitamento (OCC) e scelta tra CNC sotto soglia (art. 25-quater) e Concordato Minore (art. 74).",
+          "Verifica puntuale della continuità aziendale/professionale o dell'apporto esterno nel concordato liquidatorio."
+        ]
+      },
+      {
+        "rule_code": "CCII-PERI-CONS",
+        "procedure_or_instrument": "[PERIMETRO NON SUPPORTATO A/B] Ristrutturazione dei debiti del consumatore (Art. 67 ss. CCII)",
+        "normative_reference": "Art. 67 ss. e Art. 2, comma 1, lettera e), D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_SODDISFATTO",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "NON_SODDISFATTO",
+        "dimensional_requirement_status": "NON_APPLICABILE",
+        "objective_requirement_status": "NON_SODDISFATTO",
+        "procedural_requirement_status": "NON_APPLICABILE",
+        "reserved_to_professional": [
+          "Verifica solo per eventuale persona fisica coobbligata/socio con debiti esclusivamente personali."
+        ]
+      },
+      {
+        "rule_code": "CCII-PERI-LC",
+        "procedure_or_instrument": "[PERIMETRO NON SUPPORTATO A/B] Liquidazione controllata del sovraindebitato (Art. 268 ss. e Art. 33 co. 1-bis CCII)",
+        "normative_reference": "Art. 268 ss. e Art. 33, comma 1-bis, D.Lgs. 14/2019 (mod. D.Lgs. 136/2024)",
+        "deterministic_outcome": "NON_DETERMINABILE",
+        "professional_approval_status": "PENDING_APPROVAL",
+        "active_in_production": false,
+        "execution_mode": "SIMULAZIONE_NON_ATTIVA_IN_PRODUZIONE",
+        "subjective_requirement_status": "VERIFICATO",
+        "dimensional_requirement_status": "NON_DETERMINABILE",
+        "objective_requirement_status": "NON_DETERMINABILE",
+        "procedural_requirement_status": "NON_DETERMINABILE",
+        "reserved_to_professional": [
+          "Valutazione comparata tra Liquidazione Controllata e soluzioni conservative (CNC sotto soglia / Concordato Minore / art. 67).",
+          "Verifica accesso all'esdebitazione ex art. 282 o art. 283 CCII (esclusivamente per persona fisica, mai per S.r.l.)."
+        ]
+      }
+    ],
+    "novita_normative_applicabili": [
+      {
+        "norm": "Art. 4, D.Lgs. 7 agosto 2026, n. 147 (G.U. n. 185 dell'11/08/2026)",
+        "effective_from": "2026-08-12",
+        "applicable_at_assessment_date": true,
+        "transitional_warning": false,
+        "scope": "Estensione accordi/transazione fiscale e cram-down (artt. 23 co. 2-bis, 63, 64-bis, 88, 245, 284-bis CCII) ai tributi di Regioni, Comuni, Province e Città metropolitane."
+      }
+    ],
+    "regole_sospese_non_definitive": [
+      {
+        "rule_code": "CCII-SUSP-DL168-2026",
+        "title": "Interventi su esdebitazione incapiente senza patrocinio legale e tutela unica autovettura (Artt. 272 e 283 CCII — D.L. 168/2026)",
+        "normative_reference": "D.L. n. 168/2026 (in iter di conversione) su artt. 272 e 283, D.Lgs. 14/2019",
+        "official_source_citation": "Provvedimenti d'urgenza giustizia fine 2026 (D.L. 168/2026 — iter conversione parlamentare)",
+        "official_source_url": "https://www.normattiva.it/ricerca/semplice",
+        "professional_approval_status": "SUSPENDED",
+        "active_in_production": false,
+        "normative_version": "CCII-2026.11-v2",
+        "verified_at": "2026-11-27",
+        "suspension_reason": "Novita legislativa non ancora verificata su legge di conversione definitiva al 27/11/2026: sospesa dall'operativita fino a verifica ufficiale e approvazione professionale."
+      }
+    ],
+    "reserved_professional_decisions": [
+      "Scelta finale dello strumento giuridico (nessuna raccomandazione automatica emessa dal sistema).",
+      "Validazione di ragionevole perseguibilità del risanamento, continuità aziendale e fattibilità dei flussi (EBITDA positivo non costituisce prova di risanabilità).",
+      "Approvazione formale delle schede normative nel catalogo prima di qualsiasi attivazione in produzione."
+    ]
+  },
+  "sec08_interpretazione_ai": {
+    "epistemic_layer": "INFERENZA_AI_VALIDATA",
+    "status": "NON_ESEGUITA",
+    "provider": "lmstudio",
+    "model": null,
+    "prompt_sha256": null,
+    "attempts_used": 0,
+    "cloud_fallback_used": false,
+    "security_audit": {},
+    "validation_summary": {},
+    "interpretive_output": null,
+    "suspension_reasons": [
+      "Interpretazione Qwen non richiesta (include_qwen=False): dossier prodotto interamente da motori deterministici Fasi 1-3."
+    ],
+    "disclaimer_non_vincolante": "Interpretazione sperimentale Fase 4 (inferenza AI non certificata): non costituisce fatto accertato, calcolo deterministico né parere legale."
+  },
+  "sec09_mancanze_e_verifiche": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "blocking_anomalies": [
+      {
+        "code": "ANOM-DEBT-LEDGER-01",
+        "severity": "ROSSO",
+        "source": "DebtLedger",
+        "detail": "Stato esposizioni debitorie 'NON_VERIFICABILE_NULL': verifica/riconciliazione richiesta."
+      }
+    ],
+    "missing_documents": [
+      "[P1] Documentazione debitoria (AdER, CR/banche) e reddituale/contabile"
+    ],
+    "anomalie_gate0": [],
+    "coherence_anomalies": [
+      {
+        "check_id": "COH-BIL-FISC",
+        "title": "Coerenza ricavi bilancio vs dichiarazioni fiscali",
+        "status": "NON_VERIFICABILE_NULL",
+        "delta": null,
+        "detail": "Mancano ricavi estratti comparabili nello stesso esercizio tra bilancio e dichiarazioni fiscali."
+      }
+    ],
+    "reconciliation_issues": [],
+    "rejected_or_unverified_procedural_facts": [],
+    "punti_critici_ai": [],
+    "cross_analysis_unverified_notes": []
+  },
+  "sec10_human_approval": {
+    "epistemic_layer": "VALUTAZIONE_PROFESSIONALE",
+    "approval_status": "IN_ATTESA",
+    "latest_approval_event_id": null,
+    "approved_dossier_sha256": null,
+    "approved_source_state_fingerprint": null,
+    "professionista_dichiarato": null,
+    "identity_authenticated": false,
+    "identity_disclaimer": "Identità operatore non autenticata (nessun sistema login/RBAC attivo): l'approvazione ha valore esclusivamente interno di tracciamento istruttorio e NON abilita l'emissione finale autenticata verso il cliente.",
+    "approved_at": null,
+    "anomalies_acknowledgement": {
+      "anomalies_detected_codes": [
+        "ANOM-DEBT-LEDGER-01"
+      ],
+      "anomalies_acknowledged_codes": [],
+      "all_blocking_acknowledged": false,
+      "management_notes": ""
+    },
+    "documented_data_confirmation": {
+      "confirmed": false,
+      "confirmation_notes": ""
+    },
+    "professional_evaluation": {
+      "summary": "",
+      "preliminary_conclusions_note": null,
+      "ccii_pending_acknowledged": false,
+      "ccii_pending_disclaimer": "Il riconoscimento delle regole CCII in stato PENDING_APPROVAL costituisce mera presa d'atto del loro stato non attivo in produzione e NON equivale ad approvazione professionale o attivazione delle regole stesse."
+    },
+    "delivery_authorization": {
+      "requested_release": false,
+      "authorized": false,
+      "blocked_reason": "UNAUTHENTICATED_OPERATOR_IDENTITY: emissione finale autenticata della Relazione Cliente vietata in assenza di controllo d'identità verificabile."
+    },
+    "approval_history": []
+  },
+  "sec11_conclusioni_preliminari": {
+    "epistemic_layer": "CALCOLO_DETERMINISTICO",
+    "conclusivity_level": "DIAGNOSI_PRELIMINARE_DELIMITATA",
+    "has_definitive_legal_conclusion": false,
+    "sintesi_deterministica_non_vincolante": "Preanalisi preliminare Fase 5 (Protocollo NEUTRO, stato Gate 0: DIAGNOSI_PRELIMINARE_DELIMITATA). Esposizioni per cassa certe ricostruite: N/D (NULL) (stato dato: NON_VERIFICABILE_NULL). Tutte le regole CCII risultano attualmente in stato PENDING_APPROVAL e la presente sintesi non costituisce qualificazione giuridica definitiva né raccomandazione procedurale automatica.",
+    "prossimi_passi_istruttori": [
+      "Acquisire/completare 1 elementi documentali mancanti censiti in Sezione 9.",
+      "Esaminare le eventuali anomalie e note di riconciliazione prima della validazione Human Approval.",
+      "Valutare in sede professionale gli strumenti CCII solo dopo verifica dei presupposti normativi."
+    ],
+    "note_professionali_approvate": null,
+    "avvertenza_riserva_professionale": "Conclusioni esclusivamente preliminari e non vincolanti: qualsiasi qualificazione giuridica definitiva e la scelta dello strumento CCII sono riservate al professionista."
+  },
+  "sec12_registro_elaborazioni": {
+    "schema_version": "FASE5-DOSSIER-v1",
+    "engine_versions": {
+      "fase1_protocol": "ProtocolAssessmentGate0-v1",
+      "fase2_debt_ledger": "DebtLedger-v2",
+      "fase2_formula_engine": "ProtocolFormulaEngine-v2-Fase2",
+      "fase3_ccii_matrix": "DossierLex-CCII-Matrix-v3.0-Simulation",
+      "fase4_prompt_composer": "FASE4-2026.12-v1",
+      "fase5_unified_dossier": "FASE5-DOSSIER-v1"
+    },
+    "catalog_sha256": "c9ab2404b2bb9ccc235ccde1073c942f04d3b17e5caf9ef8d04c8d75aee8a15e",
+    "prompt_sha256": null,
+    "dossier_sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+    "source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+    "document_hashes": [
+      {
+        "document_id": "4ae97a35daef4946bdaac2c986d80fd5",
+        "source_ref": "Document:4ae97a35daef4946bdaac2c986d80fd5",
+        "doc_type": "visura_camerale",
+        "sha256": "343e6fd05f88030ea73c0f0904fbd594f8b0d6ccf84c5d75300e929cc3d73c58",
+        "status": "elaborato"
+      }
+    ],
+    "cloud_fallback_used": false,
+    "local_db_only": true,
+    "field_edits_audit": [],
+    "version_history_summary": [
+      {
+        "dossier_id": "5e218a8d1c4b4176afa5dae96a4b9f4e",
+        "version": 1,
+        "dossier_sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+        "source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+        "qwen_status": "NON_ESEGUITA",
+        "created_at": "2026-12-02T10:43:57.036683"
+      },
+      {
+        "dossier_id": "edfaf20c55b847bcbc68f0807c092790",
+        "version": 2,
+        "dossier_sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+        "source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+        "qwen_status": "NON_ESEGUITA",
+        "created_at": "2026-12-02T11:11:51.679688"
+      },
+      {
+        "dossier_id": "ccb826b5625f4ae2963b905329162165",
+        "version": 3,
+        "dossier_sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+        "source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+        "qwen_status": "NON_ESEGUITA",
+        "created_at": "2026-12-02T11:30:42.517602"
+      }
+    ]
+  },
+  "snapshot_origin": {
+    "dossier_id": "ccb826b5625f4ae2963b905329162165",
+    "version": 3,
+    "generated_at": "2026-12-02T11:30:42.514586+00:00",
+    "dossier_sha256": "87a33858c43e3f480217a4495cabe1d4cb3631e8f3caf5220e056be4def09061",
+    "source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+    "original_approval_status": "IN_ATTESA",
+    "original_publication_status": "BOZZA_INTERNA_NON_APPROVATA",
+    "integrity_verified": true
+  },
+  "current_approval_overlay": {
+    "source_state_current_match": true,
+    "current_source_state_fingerprint": "e36ea56f4517c10277b9c7b419d60120914e7a3b54c22fa04a1424f9eae48a60",
+    "source_state_stale_reason": null,
+    "current_approval_status": "IN_ATTESA",
+    "current_publication_status": "BOZZA_INTERNA_NON_APPROVATA",
+    "approval_events_count": 0,
+    "latest_approval_event_id": null,
+    "identity_authenticated": false,
+    "client_release_authorized": false
+  }
+}
