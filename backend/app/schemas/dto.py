@@ -200,4 +200,12 @@ from app.services.fase4.schemas import (  # noqa: E402
     ComposedPromptPackage as Fase4PromptPreviewOut,
     Fase4ExecutionResult as Fase4InterpretiveDraftOut,
 )
+from app.services.fase5.schemas import (  # noqa: E402
+    ClientSummaryView as Fase5ClientSummaryViewOut,
+    TechnicalDossierView as Fase5TechnicalDossierViewOut,
+    UnifiedDossierApprovalIn as Fase5ApprovalIn,
+    UnifiedDossierGenerateIn as Fase5GenerateIn,
+    UnifiedDossierVersionSummary as Fase5VersionSummaryOut,
+    UnifiedPreanalysisDossier as Fase5UnifiedDossierOut,
+)
 

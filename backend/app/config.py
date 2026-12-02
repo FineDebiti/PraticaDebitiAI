@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Fase 4 (Qwen Dynamic Prompt Composer): disattivato di default, solo DEV/test
     fase4_prompt_composer_enabled: bool = False
     fase4_prompt_composer_allowed_envs: str = "dev_isolated,test"
+    # Fase 5 (Dossier Unico di Preanalisi): disattivato di default, solo DEV/test
+    fase5_unified_dossier_enabled: bool = False
+    fase5_unified_dossier_allowed_envs: str = "dev_isolated,test"
 
     # Document AI
     docai_project_id: str = ""

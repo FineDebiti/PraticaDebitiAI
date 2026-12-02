@@ -7,6 +7,7 @@ from app.api.routes import router
 from app.api.client_card import router as card_router
 from app.api.studio_rules import router as rules_router
 from app.api.case_chat import router as chat_router
+from app.api.unified_dossier import router as unified_dossier_router
 import app.models  # noqa: F401 (registra le tabelle)
 
 # Lo schema NON viene più creato qui: lo gestisce Alembic (`alembic upgrade head`
@@ -110,3 +111,4 @@ app.include_router(router, prefix="/api")
 app.include_router(card_router, prefix="/api")
 app.include_router(rules_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
+app.include_router(unified_dossier_router, prefix="/api")
