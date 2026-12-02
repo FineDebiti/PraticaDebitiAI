@@ -467,3 +467,102 @@ def test_step53_human_approval_4_components_and_blocked_delivery(db_session, syn
         )
     assert exc_stale.value.status_code == 409
     assert exc_stale.value.detail["code"] == "STALE_SOURCE_STATE"
+
+
+def test_step54_single_source_projections_and_adaptive_client_length(db_session, syn_cases):
+    from app.services.fase5 import (
+        build_unified_dossier,
+        get_bundled_font_paths,
+        project_client_view,
+        project_technical_view,
+    )
+
+    fonts = get_bundled_font_paths()
+    assert all("assets/fonts" in str(p).replace("\\", "/") for p in fonts.values())
+
+    case_b = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    case_a_sempl = syn_cases["SYN-A-SEMPLIFICATA"]
+
+    d_b = build_unified_dossier(db_session, case_b.id, include_qwen=False)
+    d_s = build_unified_dossier(db_session, case_a_sempl.id, include_qwen=False)
+
+    tech_b = project_technical_view(d_b)
+    cli_b = project_client_view(d_b)
+    cli_s = project_client_view(d_s)
+
+    # Fonte unica: identico sha256, stessi importi e nessuna promozione
+    assert tech_b.dossier_sha256 == cli_b.dossier_sha256 == d_b.dossier_meta.dossier_sha256
+    assert cli_b.key_financials == tech_b.dossier.sec05_economico_patrimoniale.key_metrics
+    assert cli_b.debt_overview == tech_b.dossier.sec04_esposizioni_debitorie.key_totals
+    assert cli_b.is_draft is True
+    assert cli_b.client_release_authorized is False
+    assert cli_b.ai_note_disclosed is None
+    for src_item in cli_b.documents_received:
+        assert "sha256" not in src_item
+
+    # Adattabilità tra caso complesso (Protocollo B) e semplificato (Protocollo A senza SP)
+    assert len(cli_b.key_financials) > len(cli_s.key_financials) or any(
+        m.data_status == "NON_DISPONIBILE" for m in cli_s.key_financials
+    )
+
+
+def test_step54_pdf_generation_utf8_watermark_and_final_block(db_session, syn_cases):
+    import io
+    import re
+    import pdfplumber
+    from app.services.fase5 import (
+        ClientReleaseBlockedError,
+        build_unified_dossier,
+        project_client_view,
+        project_technical_view,
+        render_client_summary_pdf,
+        render_technical_dossier_pdf,
+    )
+
+    case_b = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    case_s = syn_cases["SYN-A-SEMPLIFICATA"]
+
+    dossier_b = build_unified_dossier(db_session, case_b.id, include_qwen=False)
+    tech_b = project_technical_view(dossier_b)
+    cli_b = project_client_view(dossier_b)
+
+    tech_pdf = render_technical_dossier_pdf(tech_b)
+    cli_pdf = render_client_summary_pdf(cli_b, mode="draft")
+
+    assert tech_pdf.startswith(b"%PDF-")
+    assert cli_pdf.startswith(b"%PDF-")
+
+    with pdfplumber.open(io.BytesIO(tech_pdf)) as pdf_t:
+        tech_pages = [p.extract_text() or "" for p in pdf_t.pages]
+    tech_text = "\n".join(tech_pages)
+    assert "€" in tech_text
+    assert any(ch in tech_text for ch in ("à", "è", "é", "ì", "ò", "ù"))
+    for idx in range(1, 13):
+        assert f"SEZIONE {idx:02d}" in tech_text
+    assert dossier_b.dossier_meta.dossier_sha256[:12] in tech_text
+    assert "PENDING_APPROVAL" in tech_text
+
+    with pdfplumber.open(io.BytesIO(cli_pdf)) as pdf_c:
+        cli_pages = [p.extract_text() or "" for p in pdf_c.pages]
+    cli_text = "\n".join(cli_pages)
+    assert "€" in cli_text
+    assert any(ch in cli_text for ch in ("à", "è", "é", "ì", "ò", "ù"))
+    assert all("BOZZA" in page_txt and "NON CONSEGNABILE AL CLIENTE" in page_txt for page_txt in cli_pages)
+    assert dossier_b.dossier_meta.dossier_sha256[:12] in cli_text
+    # Nessun hash SHA-256 grezzo a 64 caratteri nella vista cliente
+    assert re.search(r"\b[0-9a-f]{64}\b", cli_text) is None
+
+    # Confronto con caso semplificato: NULL esplicito (mai 0 EUR) e PDF più snello o coerente
+    dossier_s = build_unified_dossier(db_session, case_s.id, include_qwen=False)
+    cli_s = project_client_view(dossier_s)
+    cli_s_pdf = render_client_summary_pdf(cli_s, mode="draft")
+    with pdfplumber.open(io.BytesIO(cli_s_pdf)) as pdf_cs:
+        cs_text = "\n".join((p.extract_text() or "") for p in pdf_cs.pages)
+    assert cli_s_pdf.startswith(b"%PDF-")
+    assert "BOZZA" in cs_text
+    assert len(pdf_cs.pages) <= len(cli_pages)
+
+    # Blocco assoluto su mode='final' finché manca identità autenticata
+    with pytest.raises(ClientReleaseBlockedError) as exc_rel:
+        render_client_summary_pdf(cli_b, mode="final")
+    assert exc_rel.value.code == "UNAUTHENTICATED_CLIENT_DELIVERY_BLOCKED"

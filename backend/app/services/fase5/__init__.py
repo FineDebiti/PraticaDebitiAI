@@ -5,6 +5,13 @@ from app.services.fase5.builder import (
     compute_source_state_fingerprint,
     verify_dossier_integrity,
 )
+from app.services.fase5.pdf_fonts import ASSETS_FONTS_DIR, get_bundled_font_paths, register_fase5_fonts
+from app.services.fase5.pdf_renderer import (
+    ClientReleaseBlockedError,
+    render_client_summary_pdf,
+    render_technical_dossier_pdf,
+)
+from app.services.fase5.projections import project_client_view, project_technical_view
 from app.services.fase5.schemas import (
     DOSSIER_SCHEMA_VERSION,
     AnomaliesAcknowledgement,
@@ -44,7 +51,15 @@ from app.services.fase5.service import (
 )
 
 __all__ = [
+    "ASSETS_FONTS_DIR",
     "DOSSIER_SCHEMA_VERSION",
+    "ClientReleaseBlockedError",
+    "get_bundled_font_paths",
+    "project_client_view",
+    "project_technical_view",
+    "register_fase5_fonts",
+    "render_client_summary_pdf",
+    "render_technical_dossier_pdf",
     "AnomaliesAcknowledgement",
     "ClientDeliveryAuthorization",
     "ClientSummaryView",
