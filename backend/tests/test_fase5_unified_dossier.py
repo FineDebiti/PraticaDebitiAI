@@ -1315,11 +1315,16 @@ def test_fase61_anom03_dedup_log_human_readable_and_client_no_uuids(db_session, 
     assert "kept_source" not in tech_text
     assert "Deduplicazione 'ade_cartelle'" in tech_text
     assert "€ 185.000,00" in tech_text
+    assert ".." not in tech_text
 
-    cli_pdf = render_client_summary_pdf(project_client_view(dossier), mode="draft")
+    cli_view = project_client_view(dossier)
+    assert len(cli_view.documents_received) == 6
+    cli_pdf = render_client_summary_pdf(cli_view, mode="draft")
     with pdfplumber.open(io.BytesIO(cli_pdf)) as pdf_c:
         cli_text = "\n".join((p.extract_text() or "") for p in pdf_c.pages)
 
+    assert "Documento ricevuto" in cli_text
+    assert "syn1_visura.pdf" in cli_text
     assert "FinancialStatement:" not in cli_text
     assert "Document:" not in cli_text
     assert re.search(r"\b[0-9a-fA-F]{32}\b", cli_text) is None
@@ -1327,7 +1332,7 @@ def test_fase61_anom03_dedup_log_human_readable_and_client_no_uuids(db_session, 
 
 
 def test_fase61_anom04_client_pdf_warning_for_unreconciled_amounts(db_session, syn_cases):
-    """ANOM-F6-04: in caso di importi non riconciliati (SYN-B-INCOMPLETA-RICONC), il PDF Cliente mostra avvertenza esplicita senza UUID grezzi."""
+    """ANOM-F6-04: in caso di importi non riconciliati (SYN-B-INCOMPLETA-RICONC), il PDF Cliente mostra avvertenza esplicita senza UUID grezzi; assente se debiti coerenti."""
     import io
     import re
     import pdfplumber
@@ -1344,6 +1349,13 @@ def test_fase61_anom04_client_pdf_warning_for_unreconciled_amounts(db_session, s
     assert "NON rappresentano un debito certo e consolidato" in cli_norm
     assert "RICONCILIAZIONE_BANCA_CR_" not in cli_text
     assert re.search(r"\b[0-9a-fA-F]{32}\b", cli_text) is None
+
+    case_ok = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    dossier_ok = build_unified_dossier(db_session, case_ok.id, include_qwen=False)
+    cli_ok_pdf = render_client_summary_pdf(project_client_view(dossier_ok), mode="draft")
+    with pdfplumber.open(io.BytesIO(cli_ok_pdf)) as pdf_ok:
+        cli_ok_text = "\n".join((p.extract_text() or "") for p in pdf_ok.pages)
+    assert "AVVERTENZA SUGLI IMPORTI NON RICONCILIATI" not in cli_ok_text
 
 
 def test_fase61_anom05_sec09_no_misleading_empty_table_and_no_orphan_sec12(db_session, syn_cases):

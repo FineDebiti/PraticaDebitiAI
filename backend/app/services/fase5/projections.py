@@ -86,10 +86,14 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
         "situazione_debitoria": "Situazione debitoria",
         "estratto_debitorio": "Estratto debitorio",
         "visura": "Visura camerale",
+        "visura_camerale": "Visura camerale",
+        "cr_banca_italia": "Centrale Rischi Banca d'Italia",
+        "ruoli_ader": "Estratto di ruolo AdER",
         "dichiarazione_fiscale": "Dichiarazione fiscale",
         "centrale_rischi": "Centrale Rischi",
         "altro": "Altro documento",
         "document": "Documento",
+        "documento": "Documento",
     }
 
     def _friendly_ccii_label(item: dict[str, Any], default: str = "Strumento CCII allo studio") -> str:
@@ -101,7 +105,7 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
     # Nessun hash SHA-256 a 64 caratteri né UUID interni nella vista cliente
     docs_received: list[dict[str, Any]] = []
     for src in sec03.sources:
-        if src.source_kind != "document":
+        if src.source_kind not in {"document", "documento"}:
             continue
         raw_type = (src.doc_type or src.source_kind or "document").strip().lower()
         docs_received.append(

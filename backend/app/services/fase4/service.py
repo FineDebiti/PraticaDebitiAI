@@ -84,9 +84,12 @@ def _build_correction_prompt(
         f"{original_user_prompt}\n\n"
         "=== MOD_CORREZIONE_CONTROLLATA_UNICO_TENTATIVO ===\n"
         "Il tuo output precedente ha fallito la validazione deterministica per le seguenti violazioni:\n"
-        f"{json.dumps(errors_payload, ensure_ascii=False, indent=2)}\n\n"
+        f"{json.dumps(errors_payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
         "Rigenera L'INTERO JSON valido correggendo TUTTE le violazioni sopra elencate, "
-        "senza inventare fonti, periodi o valori numerici e senza trasformare campi NULL in 0."
+        "senza inventare fonti, periodi o valori numerici e senza trasformare campi NULL in 0.\n"
+        "Restituisci ESCLUSIVAMENTE un oggetto JSON compatto su una sola riga senza markdown né commenti, "
+        "mantenendo sintesi <= 3 frasi, 4-6 fatti, 2-3 alternative CCII con motivazione <= 200 caratteri "
+        "e evitando espressioni vietate anche in forma negata (usa 'valutazione preliminare non vincolante')."
     )
 
 

@@ -140,7 +140,7 @@ def _format_dedup_item(item: Any) -> str:
                 amt_txt = f" (importo {_fmt_eur(float(amt_raw))})"
             except (TypeError, ValueError):
                 amt_txt = f" (importo {amt_raw})"
-        reason = str(item.get("reason") or "regola di deduplicazione deterministica")
+        reason = str(item.get("reason") or "regola di deduplicazione deterministica").strip().rstrip(".")
         return f"Deduplicazione '{key}'{amt_txt}: mantenuta fonte {kept}, scartata fonte {dropped} — motivo: {reason}."
     return f"Deduplicazione: {item}"
 
@@ -496,7 +496,8 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
     pdf.draw_table(
         ["Codice", "Strumento CCII", "Esito simulato", "Presupposti / Limiti", "Stato regola"],
         ccii_rows,
-        [20.0, 52.0, 28.0, 56.0, 28.0],
+        [24.0, 48.0, 30.0, 52.0, 30.0],
+        font_size=6.8,
     )
     pdf.bullets(s7.reserved_professional_decisions)
 
@@ -655,7 +656,6 @@ def render_client_summary_pdf(
         pdf.section_heading("2", "Quadro sintetico delle esposizioni debitorie", accent_rgb=COLOR_OLIVE)
         has_reconc_issue = bool(
             comp.get("reconciliation_required")
-            or comp.get("reconciliation_warnings")
             or comp.get("blocking_warnings")
             or any(m.data_status in {"NON_RICONCILIATO", "STIMATO_DA_VERIFICARE"} for m in client_view.debt_overview)
         )
