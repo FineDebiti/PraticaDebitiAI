@@ -1,5 +1,6 @@
 """Fase 5 — Dossier Unico di Preanalisi (modello canonico e viste derivate)."""
 
+from app.models.entities import ImmutableFase5RecordError
 from app.services.fase5.builder import (
     build_unified_dossier,
     compute_source_state_fingerprint,
@@ -17,6 +18,7 @@ from app.services.fase5.schemas import (
     AnomaliesAcknowledgement,
     ClientDeliveryAuthorization,
     ClientSummaryView,
+    CurrentApprovalOverlay,
     DocumentedDataConfirmation,
     DossierMeta,
     HumanApprovalState,
@@ -32,6 +34,7 @@ from app.services.fase5.schemas import (
     Sec09MancanzeEVerifiche,
     Sec11ConclusioniPreliminari,
     Sec12RegistroElaborazioni,
+    SnapshotOriginSummary,
     SourceRegistryItem,
     TechnicalDossierView,
     TracedMetric,
@@ -48,12 +51,17 @@ from app.services.fase5.service import (
     get_unified_dossier_version,
     list_unified_dossier_versions,
     record_human_approval,
+    verify_stored_snapshot_integrity,
 )
 
 __all__ = [
     "ASSETS_FONTS_DIR",
     "DOSSIER_SCHEMA_VERSION",
     "ClientReleaseBlockedError",
+    "CurrentApprovalOverlay",
+    "ImmutableFase5RecordError",
+    "SnapshotOriginSummary",
+    "verify_stored_snapshot_integrity",
     "get_bundled_font_paths",
     "project_client_view",
     "project_technical_view",

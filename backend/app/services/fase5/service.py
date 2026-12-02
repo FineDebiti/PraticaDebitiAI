@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import date, datetime, timezone
 from typing import Any, Callable, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -24,9 +26,11 @@ from app.services.fase5.schemas import (
     DEFAULT_IDENTITY_DISCLAIMER,
     AnomaliesAcknowledgement,
     ClientDeliveryAuthorization,
+    CurrentApprovalOverlay,
     DocumentedDataConfirmation,
     HumanApprovalState,
     ProfessionalEvaluation,
+    SnapshotOriginSummary,
     UnifiedDossierApprovalIn,
     UnifiedDossierVersionSummary,
     UnifiedPreanalysisDossier,
@@ -75,28 +79,91 @@ def _compute_live_source_fingerprint(db: Session, case: Case, assessment_date: s
     )
 
 
+def verify_stored_snapshot_integrity(
+    record: CaseUnifiedDossier,
+    approvals: Optional[list[CaseUnifiedDossierApproval]] = None,
+) -> UnifiedPreanalysisDossier:
+    """Verifica rigorosa che snapshot archiviato ed eventi di approvazione non siano stati alterati."""
+    raw_json = record.dossier_json if isinstance(record.dossier_json, dict) else {}
+    raw_meta = raw_json.get("dossier_meta") if isinstance(raw_json.get("dossier_meta"), dict) else {}
+    raw_sec10 = raw_json.get("sec10_human_approval") if isinstance(raw_json.get("sec10_human_approval"), dict) else {}
+    raw_sec12 = raw_json.get("sec12_registro_elaborazioni") if isinstance(raw_json.get("sec12_registro_elaborazioni"), dict) else {}
+
+    if raw_sec10.get("approval_status") != "IN_ATTESA" or raw_meta.get("publication_status") != "BOZZA_INTERNA_NON_APPROVATA":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "DOSSIER_INTEGRITY_CORRUPTED",
+                "message": "Lo snapshot originario archiviato risulta alterato negli stati di approvazione/pubblicazione.",
+            },
+        )
+    if (raw_sec10.get("delivery_authorization") or {}).get("authorized") is not False or (raw_sec10.get("approval_history") or []):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "DOSSIER_INTEGRITY_CORRUPTED",
+                "message": "Lo snapshot originario archiviato contiene modifiche non consentite in sec10_human_approval.",
+            },
+        )
+
+    dossier = UnifiedPreanalysisDossier.model_validate(record.dossier_json)
+    recomputed_hash = compute_dossier_sha256(dossier)
+    if (
+        recomputed_hash != record.dossier_sha256
+        or dossier.dossier_meta.dossier_sha256 != record.dossier_sha256
+        or raw_sec12.get("dossier_sha256") != record.dossier_sha256
+        or dossier.dossier_meta.dossier_id != record.id
+        or dossier.dossier_meta.case_id != record.case_id
+        or dossier.dossier_meta.version != record.version
+        or dossier.dossier_meta.source_state_fingerprint != record.source_state_fingerprint
+        or raw_sec12.get("source_state_fingerprint") != record.source_state_fingerprint
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "DOSSIER_INTEGRITY_CORRUPTED",
+                "message": "L'hash canonico o i riferimenti dello snapshot salvato non coincidono con il contenuto.",
+            },
+        )
+
+    for ap in approvals or []:
+        if (
+            ap.dossier_id != record.id
+            or ap.case_id != record.case_id
+            or ap.version != record.version
+            or ap.approved_dossier_sha256 != record.dossier_sha256
+            or ap.approved_source_state_fingerprint != record.source_state_fingerprint
+            or ap.identity_authenticated is not False
+            or ap.client_release_authorized is not False
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "DOSSIER_INTEGRITY_CORRUPTED",
+                    "message": "Un evento di approvazione associato allo snapshot presenta incongruenze di integrità.",
+                },
+            )
+    return dossier
+
+
 def _hydrate_dossier_record(
     db: Session,
     case: Case,
     record: CaseUnifiedDossier,
     all_rows: Optional[list[CaseUnifiedDossier]] = None,
 ) -> UnifiedPreanalysisDossier:
-    dossier = UnifiedPreanalysisDossier.model_validate(record.dossier_json)
-    # Verifica anti-tampering dello snapshot immutabile
-    recomputed_hash = compute_dossier_sha256(dossier)
-    if recomputed_hash != record.dossier_sha256:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "DOSSIER_INTEGRITY_CORRUPTED",
-                "message": "L'hash canonico dello snapshot salvato non coincide con il contenuto.",
-            },
-        )
+    approvals = (
+        db.query(CaseUnifiedDossierApproval)
+        .filter(CaseUnifiedDossierApproval.dossier_id == record.id)
+        .order_by(CaseUnifiedDossierApproval.created_at.asc(), CaseUnifiedDossierApproval.id.asc())
+        .all()
+    )
+    dossier = verify_stored_snapshot_integrity(record, approvals=approvals)
+    origin_generated_at = dossier.dossier_meta.generated_at
 
     current_fp = _compute_live_source_fingerprint(db, case, record.assessment_date)
     source_matches = current_fp == record.source_state_fingerprint
-    dossier.dossier_meta.source_state_current_match = source_matches
-    dossier.dossier_meta.source_state_stale_reason = (
+    stale_reason = (
         None
         if source_matches
         else (
@@ -104,13 +171,8 @@ def _hydrate_dossier_record(
             "sono stati modificati dopo la generazione di questa versione."
         )
     )
-
-    approvals = (
-        db.query(CaseUnifiedDossierApproval)
-        .filter(CaseUnifiedDossierApproval.dossier_id == record.id)
-        .order_by(CaseUnifiedDossierApproval.created_at.asc())
-        .all()
-    )
+    dossier.dossier_meta.source_state_current_match = source_matches
+    dossier.dossier_meta.source_state_stale_reason = stale_reason
 
     blocking_codes = [a["code"] for a in dossier.sec09_mancanze_e_verifiche.blocking_anomalies if "code" in a]
     if approvals:
@@ -175,6 +237,28 @@ def _hydrate_dossier_record(
     elif not source_matches:
         dossier.dossier_meta.publication_status = "SUPERATO_DA_FONTI_AGGIORNATE"
 
+    dossier.snapshot_origin = SnapshotOriginSummary(
+        dossier_id=record.id,
+        version=record.version,
+        generated_at=origin_generated_at,
+        dossier_sha256=record.dossier_sha256,
+        source_state_fingerprint=record.source_state_fingerprint,
+        original_approval_status="IN_ATTESA",
+        original_publication_status="BOZZA_INTERNA_NON_APPROVATA",
+        integrity_verified=True,
+    )
+    dossier.current_approval_overlay = CurrentApprovalOverlay(
+        source_state_current_match=source_matches,
+        current_source_state_fingerprint=current_fp,
+        source_state_stale_reason=stale_reason,
+        current_approval_status=dossier.sec10_human_approval.approval_status,
+        current_publication_status=dossier.dossier_meta.publication_status,
+        approval_events_count=len(approvals),
+        latest_approval_event_id=approvals[-1].id if approvals else None,
+        identity_authenticated=False,
+        client_release_authorized=False,
+    )
+
     if all_rows is None:
         all_rows = (
             db.query(CaseUnifiedDossier)
@@ -196,6 +280,22 @@ def _hydrate_dossier_record(
     return dossier
 
 
+def _acquire_case_version_lock(db: Session, case_id: str) -> Case:
+    """Acquisisce lock transazionale per pratica su PostgreSQL (advisory lock + FOR UPDATE)."""
+    bind = db.get_bind()
+    dialect_name = bind.dialect.name if bind is not None else ""
+    if dialect_name == "postgresql":
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+            {"lock_key": f"unified_dossier:{case_id}"},
+        )
+        case = db.query(Case).filter(Case.id == case_id).with_for_update().first()
+        if not case:
+            raise HTTPException(404, "Pratica non trovata")
+        return case
+    return _load_case_or_404(db, case_id)
+
+
 def generate_and_store_unified_dossier(
     db: Session,
     case_id: str,
@@ -203,42 +303,70 @@ def generate_and_store_unified_dossier(
     assessment_date: str | date = "2026-11-30",
     include_qwen: bool = False,
     llm_caller: Optional[LlmCaller] = None,
+    max_retries: int = 5,
 ) -> UnifiedPreanalysisDossier:
-    """Genera e persiste una nuova versione immutabile del Dossier Unico senza sovrascrivere le precedenti."""
-    case = _load_case_or_404(db, case_id)
-    max_ver = (
-        db.query(func.max(CaseUnifiedDossier.version))
-        .filter(CaseUnifiedDossier.case_id == case.id)
-        .scalar()
-    )
-    next_version = int(max_ver or 0) + 1
-    dossier_id = uuid.uuid4().hex
-
+    """Genera e persiste una nuova versione immutabile con protezione transazionale contro concorrenza."""
+    case = _acquire_case_version_lock(db, case_id)
     dossier = build_unified_dossier(
         db,
         case.id,
         assessment_date=assessment_date,
         include_qwen=include_qwen,
         llm_caller=llm_caller,
-        version=next_version,
-        dossier_id=dossier_id,
+        version=1,
+        dossier_id=uuid.uuid4().hex,
     )
 
-    record = CaseUnifiedDossier(
-        id=dossier_id,
-        case_id=case.id,
-        version=next_version,
-        schema_version=dossier.dossier_meta.schema_version,
-        assessment_date=dossier.dossier_meta.assessment_date,
-        dossier_sha256=dossier.dossier_meta.dossier_sha256,
-        source_state_fingerprint=dossier.dossier_meta.source_state_fingerprint,
-        qwen_status=dossier.sec08_interpretazione_ai.status,
-        dossier_json=dossier.model_dump(mode="json"),
-    )
-    db.add(record)
-    db.commit()
-    db.refresh(record)
-    return _hydrate_dossier_record(db, case, record)
+    attempts = max(1, max_retries)
+    for attempt in range(1, attempts + 1):
+        try:
+            case = _acquire_case_version_lock(db, case_id)
+            max_ver = (
+                db.query(func.max(CaseUnifiedDossier.version))
+                .filter(CaseUnifiedDossier.case_id == case.id)
+                .scalar()
+            )
+            next_version = int(max_ver or 0) + 1
+            dossier_id = uuid.uuid4().hex
+
+            # Aggiorna solo i metadati di istanza senza alterare il contenuto sostanziale coperto da dossier_sha256
+            dossier.dossier_meta.dossier_id = dossier_id
+            dossier.dossier_meta.version = next_version
+            if dossier.snapshot_origin is not None:
+                dossier.snapshot_origin.dossier_id = dossier_id
+                dossier.snapshot_origin.version = next_version
+
+            record = CaseUnifiedDossier(
+                id=dossier_id,
+                case_id=case.id,
+                version=next_version,
+                schema_version=dossier.dossier_meta.schema_version,
+                assessment_date=dossier.dossier_meta.assessment_date,
+                dossier_sha256=dossier.dossier_meta.dossier_sha256,
+                source_state_fingerprint=dossier.dossier_meta.source_state_fingerprint,
+                qwen_status=dossier.sec08_interpretazione_ai.status,
+                dossier_json=dossier.model_dump(mode="json"),
+            )
+            db.add(record)
+            db.commit()
+            db.refresh(record)
+            return _hydrate_dossier_record(db, case, record)
+        except (IntegrityError, OperationalError) as exc:
+            db.rollback()
+            if attempt >= attempts:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "CONCURRENT_VERSION_CONFLICT",
+                        "message": (
+                            "Conflitto concorrente durante l'allocazione della nuova versione del Dossier Unico: "
+                            f"riprovare ({type(exc).__name__})."
+                        ),
+                    },
+                ) from exc
+            time.sleep(0.02 * attempt)
+
+    raise HTTPException(status_code=409, detail={"code": "CONCURRENT_VERSION_CONFLICT", "message": "Conflitto versione."})
 
 
 def get_unified_dossier_version(
@@ -337,7 +465,14 @@ def record_human_approval(
             },
         )
 
-    dossier = UnifiedPreanalysisDossier.model_validate(record.dossier_json)
+    prev_approvals = (
+        db.query(CaseUnifiedDossierApproval)
+        .filter(CaseUnifiedDossierApproval.dossier_id == record.id)
+        .order_by(CaseUnifiedDossierApproval.created_at.asc(), CaseUnifiedDossierApproval.id.asc())
+        .all()
+    )
+    prev_status = prev_approvals[-1].decision if prev_approvals else "IN_ATTESA"
+    dossier = verify_stored_snapshot_integrity(record, approvals=prev_approvals)
     blocking_codes = [a["code"] for a in dossier.sec09_mancanze_e_verifiche.blocking_anomalies if "code" in a]
     ack_set = set(req.anomalies_acknowledged_codes or [])
     missing_anomalies = [c for c in blocking_codes if c not in ack_set]
@@ -409,7 +544,7 @@ def record_human_approval(
             entity_type="unified_dossier_approval",
             entity_id=record.id,
             field=f"v{record.version}.approval_status",
-            old_value="IN_ATTESA",
+            old_value=prev_status,
             new_value=req.decision,
             operator=f"{req.professionista_dichiarato.strip()} [non autenticato]",
             reason=f"Human Approval v{record.version} (sha256={record.dossier_sha256[:12]})",

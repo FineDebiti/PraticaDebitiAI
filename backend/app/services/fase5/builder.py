@@ -32,6 +32,7 @@ from app.services.fase4.service import run_fase4_interpretive_composer
 from app.services.fase5.schemas import (
     DOSSIER_SCHEMA_VERSION,
     AnomaliesAcknowledgement,
+    CurrentApprovalOverlay,
     DossierMeta,
     HumanApprovalState,
     Sec01Identificazione,
@@ -45,6 +46,7 @@ from app.services.fase5.schemas import (
     Sec09MancanzeEVerifiche,
     Sec11ConclusioniPreliminari,
     Sec12RegistroElaborazioni,
+    SnapshotOriginSummary,
     SourceRegistryItem,
     TracedMetric,
     TracedStatement,
@@ -161,7 +163,25 @@ def compute_source_state_fingerprint(
         .order_by(TaxDebtItem.id.asc())
         .all()
     )
+    field_edits = (
+        db.query(FieldEdit)
+        .filter(
+            FieldEdit.case_id == case.id,
+            FieldEdit.entity_type != "unified_dossier_approval",
+        )
+        .order_by(FieldEdit.id.asc())
+        .all()
+    )
+    latest_cross = (
+        db.query(CaseCrossAnalysis)
+        .filter(CaseCrossAnalysis.case_id == case.id)
+        .order_by(CaseCrossAnalysis.created_at.desc(), CaseCrossAnalysis.id.desc())
+        .first()
+    )
 
+    dl = deterministic_analysis.get("debt_ledger") or {}
+    fe = deterministic_analysis.get("formula_engine") or {}
+    confirmed = protocol_assessment.get("confirmed") or {}
     debtor = case.debtor
     state_obj = {
         "case": {
@@ -218,11 +238,20 @@ def compute_source_state_fingerprint(
                 "id": d.id,
                 "original_filename": d.original_filename,
                 "doc_type": d.doc_type,
+                "classification_confidence": d.classification_confidence,
                 "status": d.status,
                 "sha256": d.sha256,
                 "num_pages": d.num_pages,
                 "size_bytes": d.size_bytes,
-                "extraction_sha256": (
+                "error": d.error,
+                "extraction_ocr_provider": getattr(d.extraction, "ocr_provider", None) if getattr(d, "extraction", None) else None,
+                "extraction_llm_provider": getattr(d.extraction, "llm_provider", None) if getattr(d, "extraction", None) else None,
+                "extraction_raw_text_sha256": (
+                    _canon_hash(d.extraction.raw_text)
+                    if getattr(d, "extraction", None) and d.extraction.raw_text is not None
+                    else None
+                ),
+                "extraction_json_output_sha256": (
                     _canon_hash(d.extraction.json_output)
                     if getattr(d, "extraction", None) and d.extraction.json_output is not None
                     else None
@@ -236,11 +265,17 @@ def compute_source_state_fingerprint(
                 "company_id": fs.company_id,
                 "fiscal_year_end": fs.fiscal_year_end,
                 "statement_type": fs.statement_type,
+                "ateco": fs.ateco,
                 "revenues": fs.revenues,
                 "net_result": fs.net_result,
                 "equity": fs.equity,
                 "total_assets": fs.total_assets,
                 "total_debts": fs.total_debts,
+                "debts_secured": fs.debts_secured,
+                "privileged_debts": fs.privileged_debts,
+                "source_document_id": fs.source_document_id,
+                "crosscheck_status": fs.crosscheck_status,
+                "crosscheck_payload_sha256": _canon_hash(fs.crosscheck_payload),
                 "raw_extraction_sha256": _canon_hash(fs.raw_extraction),
                 "raw_corrected_sha256": _canon_hash(fs.raw_corrected),
             }
@@ -254,9 +289,12 @@ def compute_source_state_fingerprint(
                 "original_amount": dp.original_amount,
                 "residual_amount": dp.residual_amount,
                 "overdue_amount": dp.overdue_amount,
+                "monthly_installment": dp.monthly_installment,
                 "status": dp.status,
+                "confidence": dp.confidence,
                 "validated": dp.validated,
                 "source_document_id": dp.source_document_id,
+                "source_page": dp.source_page,
             }
             for dp in debt_positions
         ],
@@ -266,9 +304,15 @@ def compute_source_state_fingerprint(
                 "period_from": cr.period_from,
                 "period_to": cr.period_to,
                 "most_recent_month": cr.most_recent_month,
+                "num_intermediaries": cr.num_intermediaries,
                 "total_exposure": cr.total_exposure,
                 "total_guarantees": cr.total_guarantees,
+                "has_sofferenze": cr.has_sofferenze,
+                "has_criticita": cr.has_criticita,
+                "criticita_sha256": _canon_hash(cr.criticita),
                 "source_document_id": cr.source_document_id,
+                "crosscheck_status": cr.crosscheck_status,
+                "crosscheck_payload_sha256": _canon_hash(cr.crosscheck_payload),
             }
             for cr in cr_summaries
         ],
@@ -280,37 +324,153 @@ def compute_source_state_fingerprint(
                 "accordato": ex.accordato,
                 "utilizzato": ex.utilizzato,
                 "importo_garantito": ex.importo_garantito,
+                "status": ex.status,
+                "is_critical": ex.is_critical,
                 "reference_month": ex.reference_month,
+                "source_document_id": ex.source_document_id,
             }
             for ex in exposures
         ],
         "guarantees_given": [
             {
                 "id": g.id,
+                "intermediary": g.intermediary,
                 "valore_garanzia": g.valore_garanzia,
                 "importo_garantito": g.importo_garantito,
                 "guaranteed_subject": g.guaranteed_subject,
+                "status": g.status,
+                "source_document_id": g.source_document_id,
             }
             for g in guarantees
         ],
         "tax_statements": [
             {
                 "id": ts.id,
+                "owner_kind": ts.owner_kind,
+                "codice_fiscale": ts.codice_fiscale,
+                "denominazione": ts.denominazione,
                 "data_elaborazione": ts.data_elaborazione,
                 "total_residuo": ts.total_residuo,
                 "total_residuo_netto": ts.total_residuo_netto,
+                "total_carico_affidato": ts.total_carico_affidato,
+                "count_proc_attive": ts.count_proc_attive,
+                "quadrature_ok": ts.quadrature_ok,
+                "cf_mismatch": ts.cf_mismatch,
+                "source_document_id": ts.source_document_id,
+                "raw_extraction_sha256": _canon_hash(ts.raw_extraction),
             }
             for ts in tax_statements
         ],
-        "tax_items_count": len(tax_items),
         "tax_items_sha256": _canon_hash(
-            [(ti.id, ti.ente_creditore, ti.totale_residuo, ti.totale_residuo_netto, ti.importo_sospeso) for ti in tax_items]
+            [
+                {
+                    "id": ti.id,
+                    "statement_id": ti.statement_id,
+                    "numero_documento": ti.numero_documento,
+                    "tipo_documento": ti.tipo_documento,
+                    "ente_creditore": ti.ente_creditore,
+                    "ente_categoria": ti.ente_categoria,
+                    "data_notifica": ti.data_notifica,
+                    "carico_affidato": ti.carico_affidato,
+                    "sgravio": ti.sgravio,
+                    "gia_pagato": ti.gia_pagato,
+                    "stralcio": ti.stralcio,
+                    "residuo_carico": ti.residuo_carico,
+                    "interessi_mora": ti.interessi_mora,
+                    "oneri_diritti": ti.oneri_diritti,
+                    "totale_residuo": ti.totale_residuo,
+                    "importo_sospeso": ti.importo_sospeso,
+                    "totale_residuo_netto": ti.totale_residuo_netto,
+                    "rateizzato": ti.rateizzato,
+                    "proc_attive": ti.proc_attive,
+                    "def_agevolata": ti.def_agevolata,
+                    "needs_review": ti.needs_review,
+                }
+                for ti in tax_items
+            ]
         ),
-        "protocol_effective": protocol_assessment.get("effective", {}),
-        "gate0_conclusivity": protocol_assessment.get("gate0", {}).get("conclusivity_level"),
-        "debt_ledger_totals": deterministic_analysis.get("debt_ledger", {}).get("totals", {}),
-        "formula_engine_version": deterministic_analysis.get("formula_engine", {}).get("engine_version"),
-        "ccii_catalog_sha256": ccii_matrix.get("catalog_sha256"),
+        "field_edits_non_approval_sha256": _canon_hash(
+            [
+                {
+                    "id": fe_item.id,
+                    "entity_type": fe_item.entity_type,
+                    "entity_id": fe_item.entity_id,
+                    "field": fe_item.field,
+                    "old_value": fe_item.old_value,
+                    "new_value": fe_item.new_value,
+                }
+                for fe_item in field_edits
+            ]
+        ),
+        "cross_analysis_latest": (
+            {
+                "id": latest_cross.id,
+                "status": latest_cross.status,
+                "incongruenze": latest_cross.incongruenze,
+                "duplicazioni": latest_cross.duplicazioni,
+                "dati_mancanti": latest_cross.dati_mancanti,
+            }
+            if latest_cross
+            else None
+        ),
+        "fase1_protocol_assessment": {
+            "detected": protocol_assessment.get("detected", {}),
+            "confirmed_core": {
+                "debtor_profile_confirmed": confirmed.get("debtor_profile_confirmed"),
+                "accounting_regime_confirmed": confirmed.get("accounting_regime_confirmed"),
+                "protocol_code": confirmed.get("protocol_code"),
+                "dossier_completeness_status": confirmed.get("dossier_completeness_status"),
+            },
+            "effective": protocol_assessment.get("effective", {}),
+            "gate0": protocol_assessment.get("gate0", {}),
+        },
+        "fase2_debt_ledger": {
+            "stato_dato": dl.get("stato_dato"),
+            "reconciliation_required": dl.get("reconciliation_required"),
+            "missing_sources_to_acquire": dl.get("missing_sources_to_acquire"),
+            "cr_reference_period": dl.get("cr_reference_period"),
+            "cr_temporal_status": dl.get("cr_temporal_status"),
+            "cr_superseded_periods": dl.get("cr_superseded_periods"),
+            "cr_breakdown": dl.get("cr_breakdown"),
+            "bucket_totals": dl.get("bucket_totals"),
+            "totals": dl.get("totals"),
+            "deduplication_log": dl.get("deduplication_log"),
+            "reconciliation_notes": dl.get("reconciliation_notes"),
+            "balance_sheet_comparison": dl.get("balance_sheet_comparison"),
+        },
+        "fase2_formula_engine": {
+            "engine_version": fe.get("engine_version"),
+            "ebitda_policy": fe.get("ebitda_policy"),
+            "pfn_policy": fe.get("pfn_policy"),
+            "annual_periods": fe.get("annual_periods"),
+            "interim_periods": fe.get("interim_periods"),
+            "triennial_variations": fe.get("triennial_variations"),
+            "fiscal_revenues_extracted": fe.get("fiscal_revenues_extracted"),
+            "coherence_checks": fe.get("coherence_checks"),
+            "protocol_view": fe.get("protocol_view"),
+        },
+        "fase3_ccii_matrix": {
+            "matrix_version": ccii_matrix.get("matrix_version"),
+            "execution_mode": ccii_matrix.get("execution_mode"),
+            "assessment_date": ccii_matrix.get("assessment_date"),
+            "normative_version": ccii_matrix.get("normative_version"),
+            "normative_snapshot_date": ccii_matrix.get("normative_snapshot_date"),
+            "catalog_sha256": ccii_matrix.get("catalog_sha256"),
+            "catalog_approval_summary": ccii_matrix.get("catalog_approval_summary"),
+            "schede_valutazione": ccii_matrix.get("schede_valutazione"),
+            "strumenti_con_presupposti_formali_da_approfondire": ccii_matrix.get(
+                "strumenti_con_presupposti_formali_da_approfondire"
+            ),
+            "strumenti_esclusi_su_fatti_documentati": ccii_matrix.get("strumenti_esclusi_su_fatti_documentati"),
+            "strumenti_sospesi_dati_insufficienti": ccii_matrix.get("strumenti_sospesi_dati_insufficienti"),
+            "perimetro_non_supportato_sovraindebitamento": ccii_matrix.get(
+                "perimetro_non_supportato_sovraindebitamento"
+            ),
+            "allerta_e_segnalazioni": ccii_matrix.get("allerta_e_segnalazioni"),
+            "novita_normative_applicabili": ccii_matrix.get("novita_normative_applicabili"),
+            "regole_sospese_non_definitive": ccii_matrix.get("regole_sospese_non_definitive"),
+            "rejected_or_unverified_procedural_facts": ccii_matrix.get("rejected_or_unverified_procedural_facts"),
+        },
     }
     return _canon_hash(state_obj)
 
@@ -888,6 +1048,27 @@ def build_unified_dossier(
     content_hash = compute_dossier_sha256(dossier)
     dossier.dossier_meta.dossier_sha256 = content_hash
     dossier.sec12_registro_elaborazioni.dossier_sha256 = content_hash
+    dossier.snapshot_origin = SnapshotOriginSummary(
+        dossier_id=dossier.dossier_meta.dossier_id,
+        version=dossier.dossier_meta.version,
+        generated_at=dossier.dossier_meta.generated_at,
+        dossier_sha256=content_hash,
+        source_state_fingerprint=source_fp,
+        original_approval_status="IN_ATTESA",
+        original_publication_status="BOZZA_INTERNA_NON_APPROVATA",
+        integrity_verified=True,
+    )
+    dossier.current_approval_overlay = CurrentApprovalOverlay(
+        source_state_current_match=True,
+        current_source_state_fingerprint=source_fp,
+        source_state_stale_reason=None,
+        current_approval_status="IN_ATTESA",
+        current_publication_status="BOZZA_INTERNA_NON_APPROVATA",
+        approval_events_count=0,
+        latest_approval_event_id=None,
+        identity_authenticated=False,
+        client_release_authorized=False,
+    )
     return dossier
 
 

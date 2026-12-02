@@ -372,6 +372,33 @@ class Sec12RegistroElaborazioni(StrictDossierModel):
     version_history_summary: list[dict[str, Any]] = Field(default_factory=list)
 
 
+class SnapshotOriginSummary(StrictDossierModel):
+    """Metadati immutabili dello snapshot originario archiviato su DB (mai alterato retroattivamente)."""
+
+    dossier_id: str
+    version: int
+    generated_at: str
+    dossier_sha256: str
+    source_state_fingerprint: str
+    original_approval_status: Literal["IN_ATTESA"] = "IN_ATTESA"
+    original_publication_status: Literal["BOZZA_INTERNA_NON_APPROVATA"] = "BOZZA_INTERNA_NON_APPROVATA"
+    integrity_verified: bool = True
+
+
+class CurrentApprovalOverlay(StrictDossierModel):
+    """Stato corrente live di approvazione e freschezza fonti, separato dallo snapshot originario."""
+
+    source_state_current_match: bool = True
+    current_source_state_fingerprint: str = ""
+    source_state_stale_reason: Optional[str] = None
+    current_approval_status: ApprovalStatus = "IN_ATTESA"
+    current_publication_status: PublicationStatus = "BOZZA_INTERNA_NON_APPROVATA"
+    approval_events_count: int = 0
+    latest_approval_event_id: Optional[str] = None
+    identity_authenticated: Literal[False] = False
+    client_release_authorized: Literal[False] = False
+
+
 class UnifiedPreanalysisDossier(StrictDossierModel):
     dossier_meta: DossierMeta
     sec01_identificazione: Sec01Identificazione
@@ -386,6 +413,8 @@ class UnifiedPreanalysisDossier(StrictDossierModel):
     sec10_human_approval: HumanApprovalState
     sec11_conclusioni_preliminari: Sec11ConclusioniPreliminari
     sec12_registro_elaborazioni: Sec12RegistroElaborazioni
+    snapshot_origin: Optional[SnapshotOriginSummary] = None
+    current_approval_overlay: Optional[CurrentApprovalOverlay] = None
 
 
 class UnifiedDossierVersionSummary(StrictDossierModel):
@@ -488,6 +517,8 @@ def compute_dossier_sha256(dossier_or_dict: UnifiedPreanalysisDossier | dict[str
     raw["dossier_meta"] = meta
 
     raw.pop("sec10_human_approval", None)
+    raw.pop("snapshot_origin", None)
+    raw.pop("current_approval_overlay", None)
 
     sec11 = raw.get("sec11_conclusioni_preliminari")
     if isinstance(sec11, dict):

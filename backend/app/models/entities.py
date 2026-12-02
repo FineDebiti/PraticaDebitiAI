@@ -1,8 +1,12 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Integer, Float, ForeignKey, DateTime, Text, JSON, Boolean, UniqueConstraint
+from sqlalchemy import String, Integer, Float, ForeignKey, DateTime, Text, JSON, Boolean, UniqueConstraint, DDL, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
+
+
+class ImmutableFase5RecordError(RuntimeError):
+    """Sollevata su qualsiasi tentativo di UPDATE o DELETE su record immutabili Fase 5."""
 
 
 def _id() -> str:
@@ -75,7 +79,7 @@ class Case(Base):
         back_populates="case", cascade="all, delete-orphan", order_by="asc(CaseChatMessage.created_at)"
     )
     unified_dossiers: Mapped[list["CaseUnifiedDossier"]] = relationship(
-        back_populates="case", cascade="all, delete-orphan", order_by="desc(CaseUnifiedDossier.version)"
+        back_populates="case", cascade="save-update, merge", order_by="desc(CaseUnifiedDossier.version)"
     )
 
 
@@ -583,7 +587,7 @@ class CaseUnifiedDossier(Base):
 
     case: Mapped["Case"] = relationship(back_populates="unified_dossiers")
     approvals: Mapped[list["CaseUnifiedDossierApproval"]] = relationship(
-        back_populates="dossier", cascade="all, delete-orphan", order_by="asc(CaseUnifiedDossierApproval.created_at)"
+        back_populates="dossier", cascade="save-update, merge", order_by="asc(CaseUnifiedDossierApproval.created_at)"
     )
 
 
@@ -611,5 +615,47 @@ class CaseUnifiedDossierApproval(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     dossier: Mapped["CaseUnifiedDossier"] = relationship(back_populates="approvals")
+
+
+@event.listens_for(CaseUnifiedDossier, "before_update")
+@event.listens_for(CaseUnifiedDossier, "before_delete")
+def _forbid_unified_dossier_orm_mutation(_mapper, _connection, target) -> None:
+    raise ImmutableFase5RecordError(
+        f"Snapshot immutabile CaseUnifiedDossier ({getattr(target, 'id', '')}): UPDATE e DELETE vietati."
+    )
+
+
+@event.listens_for(CaseUnifiedDossierApproval, "before_update")
+@event.listens_for(CaseUnifiedDossierApproval, "before_delete")
+def _forbid_unified_dossier_approval_orm_mutation(_mapper, _connection, target) -> None:
+    raise ImmutableFase5RecordError(
+        f"Evento Human Approval append-only ({getattr(target, 'id', '')}): UPDATE e DELETE vietati."
+    )
+
+
+for _tbl_name in ("case_unified_dossiers", "case_unified_dossier_approvals"):
+    _target_tbl = (
+        CaseUnifiedDossier.__table__
+        if _tbl_name == "case_unified_dossiers"
+        else CaseUnifiedDossierApproval.__table__
+    )
+    event.listen(
+        _target_tbl,
+        "after_create",
+        DDL(
+            f"CREATE TRIGGER IF NOT EXISTS prevent_{_tbl_name}_update "
+            f"BEFORE UPDATE ON {_tbl_name} "
+            f"BEGIN SELECT RAISE(ABORT, 'Immutable Fase 5 table {_tbl_name}: UPDATE forbidden'); END;"
+        ).execute_if(dialect="sqlite"),
+    )
+    event.listen(
+        _target_tbl,
+        "after_create",
+        DDL(
+            f"CREATE TRIGGER IF NOT EXISTS prevent_{_tbl_name}_delete "
+            f"BEFORE DELETE ON {_tbl_name} "
+            f"BEGIN SELECT RAISE(ABORT, 'Immutable Fase 5 table {_tbl_name}: DELETE forbidden'); END;"
+        ).execute_if(dialect="sqlite"),
+    )
 
 

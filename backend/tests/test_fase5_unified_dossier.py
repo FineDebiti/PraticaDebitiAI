@@ -696,3 +696,498 @@ def test_step55_api_default_off_env_guard_and_full_http_lifecycle(db_session, sy
         assert r_stale_appr.json()["detail"]["code"] == "STALE_SOURCE_STATE"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_audit_concurrent_version_generation_and_conflict_retry(tmp_path):
+    import threading
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.orm import sessionmaker
+    from app.db import Base
+    from app.models.entities import Case, CaseUnifiedDossier, Organization
+    from app.services.fase5 import generate_and_store_unified_dossier
+    from scripts.seed_dev_dataset import seed_synthetic_dev_dataset
+
+    db_file = tmp_path / "concurrent_fase5.sqlite"
+    eng = create_engine(
+        f"sqlite:///{db_file}",
+        connect_args={"check_same_thread": False, "timeout": 15},
+    )
+    Base.metadata.create_all(bind=eng)
+    LocalSession = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+
+    seed_db = LocalSession()
+    seed_db.add(Organization(name="Test Concurrency Studio"))
+    seed_db.commit()
+    seed_synthetic_dev_dataset(seed_db, db_url="sqlite:///concurrent.db", storage_dir=tmp_path, allow_sqlite=True)
+    case_id = seed_db.query(Case).filter(Case.code == "SYN-B-COMPLETA-SOPRA").one().id
+    seed_db.close()
+
+    # 1. Due thread concorrenti su sessioni indipendenti con barriera di sincronizzazione
+    barrier = threading.Barrier(2)
+    results = []
+    errors = []
+
+    def worker():
+        sess = LocalSession()
+        try:
+            barrier.wait(timeout=10)
+            res = generate_and_store_unified_dossier(sess, case_id, include_qwen=False)
+            results.append(res.dossier_meta.version)
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+        finally:
+            sess.close()
+
+    t1 = threading.Thread(target=worker)
+    t2 = threading.Thread(target=worker)
+    t1.start()
+    t2.start()
+    t1.join(timeout=20)
+    t2.join(timeout=20)
+
+    assert errors == []
+    assert sorted(results) == [1, 2]
+
+    # 2. Simulazione deterministica di IntegrityError sul primo commit -> rollback pulito + retry a v3
+    sess_retry = LocalSession()
+    try:
+        orig_commit = sess_retry.commit
+        orig_rollback = sess_retry.rollback
+        state = {"commits": 0, "rollbacks": 0}
+
+        def flaky_commit():
+            state["commits"] += 1
+            if state["commits"] == 1:
+                raise IntegrityError("INSERT", {}, Exception("simulated uq conflict"))
+            return orig_commit()
+
+        def tracked_rollback():
+            state["rollbacks"] += 1
+            return orig_rollback()
+
+        sess_retry.commit = flaky_commit  # type: ignore[method-assign]
+        sess_retry.rollback = tracked_rollback  # type: ignore[method-assign]
+
+        v3 = generate_and_store_unified_dossier(sess_retry, case_id, include_qwen=False)
+        assert v3.dossier_meta.version == 3
+        assert state["commits"] == 2
+        assert state["rollbacks"] == 1
+
+        stored_versions = [
+            r.version
+            for r in sess_retry.query(CaseUnifiedDossier)
+            .filter(CaseUnifiedDossier.case_id == case_id)
+            .order_by(CaseUnifiedDossier.version.asc())
+            .all()
+        ]
+        assert stored_versions == [1, 2, 3]
+    finally:
+        sess_retry.close()
+        eng.dispose()
+
+
+def test_audit_source_fingerprint_document_extraction_change(db_session, syn_cases):
+    from app.models.entities import Extraction
+    from app.services.fase5 import generate_and_store_unified_dossier, get_unified_dossier_version
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    assert v1.dossier_meta.source_state_current_match is True
+
+    # Modifica dell'estratto documentale (raw_text e json_output usati anche da Qwen)
+    ext = (
+        db_session.query(Extraction)
+        .filter(Extraction.document_id.in_([d.id for d in case.documents]))
+        .first()
+    )
+    if ext is None:
+        ext = Extraction(document_id=case.documents[0].id, raw_text="testo iniziale", json_output={"k": 1})
+        db_session.add(ext)
+        db_session.commit()
+        v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+
+    ext.raw_text = (ext.raw_text or "") + "\nRETTIFICA ESTRATTO PER AUDIT"
+    ext.json_output = {**(ext.json_output or {}), "_audit_note": "valore aggiornato"}
+    db_session.commit()
+
+    hydrated = get_unified_dossier_version(db_session, case.id, version=v1.dossier_meta.version)
+    assert hydrated.dossier_meta.source_state_current_match is False
+    assert hydrated.dossier_meta.publication_status == "SUPERATO_DA_FONTI_AGGIORNATE"
+    assert hydrated.current_approval_overlay is not None
+    assert hydrated.current_approval_overlay.current_source_state_fingerprint != v1.dossier_meta.source_state_fingerprint
+
+
+def test_audit_source_fingerprint_fiscal_and_reconciliation_change(db_session, syn_cases):
+    from app.models.entities import CreditExposure, TaxDebtItem, TaxDebtStatement
+    from app.services.fase5 import (
+        compute_source_state_fingerprint,
+        generate_and_store_unified_dossier,
+        get_unified_dossier_version,
+    )
+    from app.services.protocols.service import get_ccii_matrix_simulation, get_deterministic_analysis
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    fp_initial = v1.dossier_meta.source_state_fingerprint
+
+    # 1. Modifica di un dato fiscale (TaxDebtItem)
+    ts = db_session.query(TaxDebtStatement).filter(TaxDebtStatement.case_id == case.id).first()
+    if ts is None:
+        ts = TaxDebtStatement(case_id=case.id, owner_kind="company", denominazione=case.client_name, total_residuo=1000.0)
+        db_session.add(ts)
+        db_session.flush()
+    ti = db_session.query(TaxDebtItem).filter(TaxDebtItem.statement_id == ts.id).first()
+    if ti is None:
+        ti = TaxDebtItem(statement_id=ts.id, numero_documento="DOC-AUDIT-01", ente_creditore="AdER", totale_residuo=1000.0)
+        db_session.add(ti)
+        db_session.commit()
+        v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+        fp_initial = v1.dossier_meta.source_state_fingerprint
+
+    ti.importo_sospeso = float(ti.importo_sospeso or 0.0) + 500.0
+    ti.rateizzato = not bool(ti.rateizzato)
+    db_session.commit()
+
+    det = get_deterministic_analysis(db_session, case.id)
+    ccii = get_ccii_matrix_simulation(db_session, case.id, assessment_date="2026-11-30", simulation_mode=True)["ccii_matrix"]
+    fp_fiscal = compute_source_state_fingerprint(
+        db_session, case, protocol_assessment=det["protocol_assessment"], deterministic_analysis=det, ccii_matrix=ccii
+    )
+    assert fp_fiscal != fp_initial
+    assert get_unified_dossier_version(db_session, case.id, version=v1.dossier_meta.version).dossier_meta.source_state_current_match is False
+
+    # 2. Modifica di riconciliazione/esposizione bancaria (CreditExposure)
+    v2 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    ce = db_session.query(CreditExposure).filter(CreditExposure.case_id == case.id).first()
+    assert ce is not None
+    ce.utilizzato = float(ce.utilizzato or 0.0) + 2500.0
+    ce.is_critical = not bool(ce.is_critical)
+    db_session.commit()
+
+    v2_after = get_unified_dossier_version(db_session, case.id, version=v2.dossier_meta.version)
+    assert v2_after.dossier_meta.source_state_current_match is False
+
+
+def test_audit_source_fingerprint_ccii_matrix_result_change(db_session, syn_cases):
+    import copy
+    from app.services.fase5 import compute_source_state_fingerprint
+    from app.services.protocols.service import get_ccii_matrix_simulation, get_deterministic_analysis
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    det = get_deterministic_analysis(db_session, case.id)
+    ccii = get_ccii_matrix_simulation(db_session, case.id, assessment_date="2026-11-30", simulation_mode=True)["ccii_matrix"]
+
+    fp_base = compute_source_state_fingerprint(
+        db_session, case, protocol_assessment=det["protocol_assessment"], deterministic_analysis=det, ccii_matrix=ccii
+    )
+
+    ccii_mod_scheda = copy.deepcopy(ccii)
+    ccii_mod_scheda["schede_valutazione"][0]["esito_simulazione"] = "ESITO_MODIFICATO_AUDIT"
+    fp_scheda = compute_source_state_fingerprint(
+        db_session, case, protocol_assessment=det["protocol_assessment"], deterministic_analysis=det, ccii_matrix=ccii_mod_scheda
+    )
+    assert fp_scheda != fp_base
+
+    ccii_mod_cat = copy.deepcopy(ccii)
+    ccii_mod_cat["catalog_sha256"] = "f" * 64
+    fp_cat = compute_source_state_fingerprint(
+        db_session, case, protocol_assessment=det["protocol_assessment"], deterministic_analysis=det, ccii_matrix=ccii_mod_cat
+    )
+    assert fp_cat != fp_base
+
+
+def test_audit_immutable_snapshot_blocks_mutation_and_detects_tampering(db_session, syn_cases):
+    import json
+    from fastapi import HTTPException
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError, OperationalError
+    from app.models.entities import CaseUnifiedDossier, ImmutableFase5RecordError
+    from app.services.fase5 import generate_and_store_unified_dossier, get_unified_dossier_version
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    row = db_session.query(CaseUnifiedDossier).filter(CaseUnifiedDossier.id == v1.dossier_meta.dossier_id).one()
+
+    # 1. Blocco ORM UPDATE e DELETE
+    row.qwen_status = "VALIDATA"
+    with pytest.raises(ImmutableFase5RecordError):
+        db_session.commit()
+    db_session.rollback()
+
+    row = db_session.query(CaseUnifiedDossier).filter(CaseUnifiedDossier.id == v1.dossier_meta.dossier_id).one()
+    db_session.delete(row)
+    with pytest.raises(ImmutableFase5RecordError):
+        db_session.commit()
+    db_session.rollback()
+
+    # 2. Blocco SQL raw tramite trigger DB
+    with pytest.raises((OperationalError, IntegrityError)):
+        db_session.execute(
+            text("UPDATE case_unified_dossiers SET qwen_status = 'MANIPOLATO' WHERE id = :id"),
+            {"id": v1.dossier_meta.dossier_id},
+        )
+    db_session.rollback()
+
+    with pytest.raises((OperationalError, IntegrityError)):
+        db_session.execute(
+            text("DELETE FROM case_unified_dossiers WHERE id = :id"),
+            {"id": v1.dossier_meta.dossier_id},
+        )
+    db_session.rollback()
+
+    # 3. Simulazione alterazione out-of-band (bypass trigger) -> rilevata da verify_stored_snapshot_integrity
+    db_session.execute(text("DROP TRIGGER IF EXISTS prevent_case_unified_dossiers_update"))
+    tampered_json = dict(row.dossier_json)
+    tampered_sec01 = dict(tampered_json["sec01_identificazione"])
+    tampered_sec01["client_name"] = "NOME ALTERATO ILLEGITTIMAMENTE"
+    tampered_json["sec01_identificazione"] = tampered_sec01
+    db_session.execute(
+        text("UPDATE case_unified_dossiers SET dossier_json = :payload WHERE id = :id"),
+        {"payload": json.dumps(tampered_json), "id": v1.dossier_meta.dossier_id},
+    )
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc_tamper:
+        get_unified_dossier_version(db_session, case.id, version=1)
+    assert exc_tamper.value.status_code == 409
+    assert exc_tamper.value.detail["code"] == "DOSSIER_INTEGRITY_CORRUPTED"
+
+
+def test_audit_human_approval_append_only_and_mutation_blocked(db_session, syn_cases):
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError, OperationalError
+    from app.models.entities import (
+        CaseUnifiedDossier,
+        CaseUnifiedDossierApproval,
+        FieldEdit,
+        ImmutableFase5RecordError,
+    )
+    from app.services.fase5 import (
+        UnifiedDossierApprovalIn,
+        generate_and_store_unified_dossier,
+        get_unified_dossier_version,
+        record_human_approval,
+    )
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    blocking = [a["code"] for a in v1.sec09_mancanze_e_verifiche.blocking_anomalies]
+
+    # Evento 1: Respingimento da integrare
+    r1 = record_human_approval(
+        db_session,
+        case.id,
+        1,
+        UnifiedDossierApprovalIn(
+            professionista_dichiarato="Avv. Luca Neri",
+            decision="RESPINTO_DA_INTEGRARE",
+            expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+            anomalies_acknowledged_codes=blocking,
+            documented_data_confirmed=False,
+            professional_summary="Necessaria verifica preliminare.",
+            ccii_pending_acknowledged=True,
+        ),
+    )
+    assert r1.current_approval_overlay is not None
+    assert r1.current_approval_overlay.current_approval_status == "RESPINTO_DA_INTEGRARE"
+
+    # Blocco ORM e SQL raw su CaseUnifiedDossierApproval
+    ap_row = db_session.query(CaseUnifiedDossierApproval).filter_by(dossier_id=v1.dossier_meta.dossier_id).one()
+    ap_row.decision = "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+    with pytest.raises(ImmutableFase5RecordError):
+        db_session.commit()
+    db_session.rollback()
+
+    with pytest.raises((OperationalError, IntegrityError)):
+        db_session.execute(
+            text("UPDATE case_unified_dossier_approvals SET identity_authenticated = 1 WHERE id = :id"),
+            {"id": ap_row.id},
+        )
+    db_session.rollback()
+
+    with pytest.raises((OperationalError, IntegrityError)):
+        db_session.execute(
+            text("DELETE FROM case_unified_dossier_approvals WHERE id = :id"),
+            {"id": ap_row.id},
+        )
+    db_session.rollback()
+
+    # Evento 2: Rettifica append-only -> produce nuovo evento FieldEdit con old_value corretto e preserva snapshot originario
+    r2 = record_human_approval(
+        db_session,
+        case.id,
+        1,
+        UnifiedDossierApprovalIn(
+            professionista_dichiarato="Avv. Luca Neri",
+            decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+            expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+            anomalies_acknowledged_codes=blocking,
+            documented_data_confirmed=True,
+            professional_summary="Rettifica dopo chiarimenti interni.",
+            ccii_pending_acknowledged=True,
+            request_client_delivery_authorization=True,
+        ),
+    )
+    assert len(r2.sec10_human_approval.approval_history) == 2
+    assert r2.snapshot_origin is not None
+    assert r2.snapshot_origin.original_approval_status == "IN_ATTESA"
+    assert r2.snapshot_origin.original_publication_status == "BOZZA_INTERNA_NON_APPROVATA"
+    assert r2.current_approval_overlay is not None
+    assert r2.current_approval_overlay.current_approval_status == "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+    assert r2.current_approval_overlay.approval_events_count == 2
+    assert r2.current_approval_overlay.identity_authenticated is False
+    assert r2.current_approval_overlay.client_release_authorized is False
+
+    # Lo snapshot JSON persistito sul DB conserva intatto approval_status originario IN_ATTESA
+    raw_row = db_session.query(CaseUnifiedDossier).filter_by(id=v1.dossier_meta.dossier_id).one()
+    assert raw_row.dossier_json["sec10_human_approval"]["approval_status"] == "IN_ATTESA"
+
+    edits = (
+        db_session.query(FieldEdit)
+        .filter_by(case_id=case.id, entity_type="unified_dossier_approval")
+        .order_by(FieldEdit.created_at.asc())
+        .all()
+    )
+    assert len(edits) == 2
+    assert edits[0].old_value == "IN_ATTESA"
+    assert edits[0].new_value == "RESPINTO_DA_INTEGRARE"
+    assert edits[1].old_value == "RESPINTO_DA_INTEGRARE"
+    assert edits[1].new_value == "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+
+    fetched = get_unified_dossier_version(db_session, case.id, version=1)
+    assert fetched.snapshot_origin.original_approval_status == "IN_ATTESA"
+    assert fetched.current_approval_overlay.approval_events_count == 2
+
+
+def test_audit_regeneration_after_source_mutation_preserves_v1(db_session, syn_cases):
+    from app.models.entities import CreditExposure
+    from app.services.fase5 import (
+        UnifiedDossierApprovalIn,
+        generate_and_store_unified_dossier,
+        get_unified_dossier_version,
+        list_unified_dossier_versions,
+        record_human_approval,
+    )
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    blocking_v1 = [a["code"] for a in v1.sec09_mancanze_e_verifiche.blocking_anomalies]
+
+    record_human_approval(
+        db_session,
+        case.id,
+        1,
+        UnifiedDossierApprovalIn(
+            professionista_dichiarato="Avv. Giulia Ferri",
+            decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+            expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+            anomalies_acknowledged_codes=blocking_v1,
+            documented_data_confirmed=True,
+            professional_summary="Validazione iniziale v1.",
+            ccii_pending_acknowledged=True,
+        ),
+    )
+
+    # Variazione sostanziale di una esposizione bancaria / debitoria
+    ce = db_session.query(CreditExposure).filter(CreditExposure.case_id == case.id).first()
+    assert ce is not None
+    ce.utilizzato = float(ce.utilizzato or 0.0) + 12500.0
+    db_session.commit()
+
+    # v1 resta immutata ma segnalata come superata
+    v1_stale = get_unified_dossier_version(db_session, case.id, version=1)
+    assert v1_stale.dossier_meta.dossier_sha256 == v1.dossier_meta.dossier_sha256
+    assert v1_stale.dossier_meta.source_state_current_match is False
+    assert v1_stale.dossier_meta.publication_status == "SUPERATO_DA_FONTI_AGGIORNATE"
+
+    # Rigenerazione -> v2 con nuovi hash e fonti allineate, v1 intatta in cronologia
+    v2 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    assert v2.dossier_meta.version == 2
+    assert v2.dossier_meta.source_state_current_match is True
+    assert v2.dossier_meta.source_state_fingerprint != v1.dossier_meta.source_state_fingerprint
+
+    history = list_unified_dossier_versions(db_session, case.id)
+    assert [h.version for h in history] == [2, 1]
+    assert history[0].source_state_current_match is True
+    assert history[1].source_state_current_match is False
+
+
+def test_audit_no_false_invalidation_on_non_analytical_events(db_session, syn_cases, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.config import settings
+    from app.db import get_db
+    from app.main import app
+    from app.models.entities import AccessLog, CaseChatMessage
+    from app.services.fase5 import (
+        UnifiedDossierApprovalIn,
+        generate_and_store_unified_dossier,
+        get_unified_dossier_version,
+        project_client_view,
+        project_technical_view,
+        record_human_approval,
+        render_client_summary_pdf,
+        render_technical_dossier_pdf,
+    )
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    v1 = generate_and_store_unified_dossier(db_session, case.id, include_qwen=False)
+    fp_before = v1.dossier_meta.source_state_fingerprint
+
+    # 1. Eventi estranei al contenuto analitico: consultazione, log, chat, note organizzative, Human Approval
+    _ = render_technical_dossier_pdf(project_technical_view(v1))
+    _ = render_client_summary_pdf(project_client_view(v1), mode="draft")
+
+    db_session.add(
+        AccessLog(
+            operator="audit",
+            cf=case.client_tax_code,
+            from_case_id=case.id,
+            to_case_id=case.id,
+            action="consultazione_pdf_audit",
+        )
+    )
+    db_session.add(CaseChatMessage(case_id=case.id, sender="user", content="Consultazione interna senza modifiche"))
+    case.notes = (case.notes or "") + " | nota interna non analitica"
+    case.priority = "alta"
+    case.referent = "Segreteria Studio"
+    case.tags = "audit,consultazione"
+    db_session.commit()
+
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    monkeypatch.setattr(settings, "fase5_unified_dossier_enabled", True)
+    monkeypatch.setattr(settings, "dossierlex_env", "dev_isolated")
+    try:
+        client = TestClient(app)
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/latest").status_code == 200
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/history").status_code == 200
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/1/technical-pdf").status_code == 200
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/1/client-pdf?mode=draft").status_code == 200
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/1/export-json").status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+
+    blocking = [a["code"] for a in v1.sec09_mancanze_e_verifiche.blocking_anomalies]
+    approved = record_human_approval(
+        db_session,
+        case.id,
+        1,
+        UnifiedDossierApprovalIn(
+            professionista_dichiarato="Avv. Mario Rossi",
+            decision="APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+            expected_dossier_sha256=v1.dossier_meta.dossier_sha256,
+            anomalies_acknowledged_codes=blocking,
+            documented_data_confirmed=True,
+            professional_summary="Validazione su fonti invariate.",
+            ccii_pending_acknowledged=True,
+        ),
+    )
+
+    v1_after = get_unified_dossier_version(db_session, case.id, version=1)
+    assert approved.dossier_meta.source_state_current_match is True
+    assert v1_after.dossier_meta.source_state_current_match is True
+    assert v1_after.current_approval_overlay is not None
+    assert v1_after.current_approval_overlay.current_source_state_fingerprint == fp_before
