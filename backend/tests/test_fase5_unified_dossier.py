@@ -566,3 +566,133 @@ def test_step54_pdf_generation_utf8_watermark_and_final_block(db_session, syn_ca
     with pytest.raises(ClientReleaseBlockedError) as exc_rel:
         render_client_summary_pdf(cli_b, mode="final")
     assert exc_rel.value.code == "UNAUTHENTICATED_CLIENT_DELIVERY_BLOCKED"
+
+
+def test_step55_api_default_off_env_guard_and_full_http_lifecycle(db_session, syn_cases, monkeypatch):
+    import io
+    import pdfplumber
+    from fastapi.testclient import TestClient
+    from app.config import settings
+    from app.db import get_db
+    from app.main import app
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        client = TestClient(app)
+
+        # 1. Default OFF -> 403
+        monkeypatch.setattr(settings, "fase5_unified_dossier_enabled", False)
+        monkeypatch.setattr(settings, "dossierlex_env", "dev_isolated")
+        assert client.post(f"/api/cases/{case.id}/unified-dossier/generate").status_code == 403
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/latest").status_code == 403
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/history").status_code == 403
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/1/technical-pdf").status_code == 403
+        assert client.get(f"/api/cases/{case.id}/unified-dossier/1/client-pdf").status_code == 403
+
+        # 2. Flag True ma env operativo_local -> 403
+        monkeypatch.setattr(settings, "fase5_unified_dossier_enabled", True)
+        monkeypatch.setattr(settings, "dossierlex_env", "operativo_local")
+        assert client.post(f"/api/cases/{case.id}/unified-dossier/generate").status_code == 403
+
+        # 3. DEV abilitato -> ciclo completo end-to-end
+        monkeypatch.setattr(settings, "dossierlex_env", "dev_isolated")
+        monkeypatch.setattr(settings, "fase5_unified_dossier_allowed_envs", "dev_isolated,test")
+
+        r_gen = client.post(
+            f"/api/cases/{case.id}/unified-dossier/generate",
+            json={"assessment_date": "2026-11-30", "include_qwen": False},
+        )
+        assert r_gen.status_code == 200
+        d1 = r_gen.json()
+        assert d1["dossier_meta"]["version"] == 1
+        assert d1["sec08_interpretazione_ai"]["status"] == "NON_ESEGUITA"
+        assert d1["sec10_human_approval"]["identity_authenticated"] is False
+
+        r_latest = client.get(f"/api/cases/{case.id}/unified-dossier/latest")
+        assert r_latest.status_code == 200
+        assert r_latest.json()["dossier_meta"]["dossier_sha256"] == d1["dossier_meta"]["dossier_sha256"]
+
+        r_hist = client.get(f"/api/cases/{case.id}/unified-dossier/history")
+        assert r_hist.status_code == 200
+        assert len(r_hist.json()) == 1
+        assert r_hist.json()[0]["client_release_authorized"] is False
+
+        r_tech_pdf = client.get(f"/api/cases/{case.id}/unified-dossier/1/technical-pdf")
+        assert r_tech_pdf.status_code == 200
+        assert r_tech_pdf.headers["content-type"] == "application/pdf"
+        assert r_tech_pdf.content.startswith(b"%PDF-")
+
+        r_cli_draft = client.get(f"/api/cases/{case.id}/unified-dossier/1/client-pdf?mode=draft")
+        assert r_cli_draft.status_code == 200
+        assert r_cli_draft.content.startswith(b"%PDF-")
+        with pdfplumber.open(io.BytesIO(r_cli_draft.content)) as pdf_c:
+            assert all("BOZZA" in (p.extract_text() or "") for p in pdf_c.pages)
+
+        r_cli_final_before = client.get(f"/api/cases/{case.id}/unified-dossier/1/client-pdf?mode=final")
+        assert r_cli_final_before.status_code == 409
+
+        # Human approval uso interno (anche chiedendo release cliente -> resta False!)
+        blocking = [a["code"] for a in d1["sec09_mancanze_e_verifiche"]["blocking_anomalies"]]
+        r_appr = client.post(
+            f"/api/cases/{case.id}/unified-dossier/1/human-approval",
+            json={
+                "professionista_dichiarato": "Avv. Elena Verdi",
+                "decision": "APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+                "expected_dossier_sha256": d1["dossier_meta"]["dossier_sha256"],
+                "anomalies_acknowledged_codes": blocking,
+                "anomalies_notes": "Presa visione anomalie P0/riconciliazione.",
+                "documented_data_confirmed": True,
+                "documented_data_notes": "Dati verificati.",
+                "professional_summary": "Approvazione uso interno istruttorio.",
+                "preliminary_conclusions_note": "Integrare documenti mancanti prima di scelte CCII.",
+                "ccii_pending_acknowledged": True,
+                "request_client_delivery_authorization": True,
+            },
+        )
+        assert r_appr.status_code == 200
+        appr_json = r_appr.json()
+        assert appr_json["sec10_human_approval"]["approval_status"] == "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+        assert appr_json["sec10_human_approval"]["identity_authenticated"] is False
+        assert appr_json["sec10_human_approval"]["delivery_authorization"]["authorized"] is False
+
+        # Anche dopo approvazione uso interno non autenticata, mode=final RESTA bloccato 409
+        r_cli_final_after = client.get(f"/api/cases/{case.id}/unified-dossier/1/client-pdf?mode=final")
+        assert r_cli_final_after.status_code == 409
+        assert r_cli_final_after.json()["detail"]["code"] == "UNAUTHENTICATED_CLIENT_DELIVERY_BLOCKED"
+
+        r_exp = client.get(f"/api/cases/{case.id}/unified-dossier/1/export-json")
+        assert r_exp.status_code == 200
+        assert "application/json" in r_exp.headers["content-type"]
+        assert r_exp.json()["dossier_meta"]["dossier_sha256"] == d1["dossier_meta"]["dossier_sha256"]
+
+        # Mutazione sostanziale fonte (es. variazione conferma Gate 0) -> versione 1 marcata stale e approvazione bloccata 409
+        case.dossier_completeness_status = (
+            "in_raccolta" if case.dossier_completeness_status == "fascicolo_confermato" else "fascicolo_confermato"
+        )
+        db_session.commit()
+        r_stale_latest = client.get(f"/api/cases/{case.id}/unified-dossier/1")
+        assert r_stale_latest.status_code == 200
+        assert r_stale_latest.json()["dossier_meta"]["source_state_current_match"] is False
+        assert r_stale_latest.json()["dossier_meta"]["publication_status"] == "SUPERATO_DA_FONTI_AGGIORNATE"
+
+        r_stale_appr = client.post(
+            f"/api/cases/{case.id}/unified-dossier/1/human-approval",
+            json={
+                "professionista_dichiarato": "Avv. Elena Verdi",
+                "decision": "APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+                "expected_dossier_sha256": d1["dossier_meta"]["dossier_sha256"],
+                "anomalies_acknowledged_codes": blocking,
+                "documented_data_confirmed": True,
+                "professional_summary": "Secondo tentativo su fonti cambiate.",
+                "ccii_pending_acknowledged": True,
+            },
+        )
+        assert r_stale_appr.status_code == 409
+        assert r_stale_appr.json()["detail"]["code"] == "STALE_SOURCE_STATE"
+    finally:
+        app.dependency_overrides.clear()
