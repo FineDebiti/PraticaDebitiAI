@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from datetime import datetime
 from typing import Any, Literal
 
 from fpdf import FPDF
@@ -88,6 +90,70 @@ def _wrap_hash(h: str | None) -> str:
     return h
 
 
+_UUID_HEX_RE = re.compile(r"\b[0-9a-fA-F]{8}-?(?:[0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}\b|\b[0-9a-fA-F]{32}\b")
+_TECH_REF_RE = re.compile(r"\b(?:Document|FinancialStatement|DebtLedger|ProtocolAssessment):[A-Za-z0-9_-]+\b")
+
+_EPISTEMIC_LABELS = {
+    "CALCOLO_DETERMINISTICO": "Calcolo determ.",
+    "FATTO_DOCUMENTATO": "Fatto documentato",
+    "INDICATORE_FINANZIARIO": "Indicatore fin.",
+    "IPOTESI_QUALIFICAZIONE_GIURIDICA": "Ipotesi giuridica",
+}
+
+_STATUS_TECH_LABELS = {
+    "VERIFICATO": "Verificato",
+    "NON_RICONCILIATO": "Non riconc.",
+    "NON_DISPONIBILE": "Non disp.",
+    "STIMATO_DA_VERIFICARE": "Stimato (da ver.)",
+}
+
+_STATUS_CLIENT_LABELS = {
+    "VERIFICATO": "Verificato",
+    "NON_RICONCILIATO": "Non riconciliato (da verificare)",
+    "NON_DISPONIBILE": "Non disponibile",
+    "STIMATO_DA_VERIFICARE": "Stimato (da verificare)",
+}
+
+
+def _fmt_ts(val: str | None) -> str:
+    if not val:
+        return "in attesa"
+    raw = str(val).strip()
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return dt.strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        if len(raw) >= 16 and "T" in raw:
+            return raw[:16].replace("T", " ")
+        return raw
+
+
+def _format_dedup_item(item: Any) -> str:
+    if isinstance(item, dict):
+        key = str(item.get("key") or "voce")
+        kept = str(item.get("kept_source") or "fonte principale")
+        dropped = str(item.get("dropped_source") or "fonte secondaria")
+        amt_raw = item.get("dropped_amount")
+        amt_txt = ""
+        if amt_raw is not None:
+            try:
+                amt_txt = f" (importo {_fmt_eur(float(amt_raw))})"
+            except (TypeError, ValueError):
+                amt_txt = f" (importo {amt_raw})"
+        reason = str(item.get("reason") or "regola di deduplicazione deterministica")
+        return f"Deduplicazione '{key}'{amt_txt}: mantenuta fonte {kept}, scartata fonte {dropped} — motivo: {reason}."
+    return f"Deduplicazione: {item}"
+
+
+def _sanitize_client_doc_label(val: Any, fallback: str = "Documento acquisito") -> str:
+    text = str(val or "").strip()
+    if not text or _TECH_REF_RE.fullmatch(text) or _UUID_HEX_RE.fullmatch(text):
+        return fallback
+    cleaned = _TECH_REF_RE.sub("", text)
+    cleaned = _UUID_HEX_RE.sub("", cleaned).strip(" :-_")
+    return cleaned or fallback
+
+
 class _BaseFase5PDF(FPDF):
     def __init__(self, footer_left: str, draft_banner: str | None = None):
         top_margin = 22 if draft_banner else 14
@@ -137,7 +203,8 @@ class _BaseFase5PDF(FPDF):
             self.add_page()
 
     def section_heading(self, num_label: str, title: str, accent_rgb: tuple[int, int, int] = COLOR_NAVY) -> None:
-        self.ensure_space(24.0)
+        # Spazio minimo sufficiente a evitare titoli orfani a fondo pagina (es. Sezione 12)
+        self.ensure_space(46.0)
         self.ln(2.0)
         y0 = self.get_y()
         self.set_fill_color(*COLOR_BG_LIGHT)
@@ -286,7 +353,7 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
             ["Forma giuridica", f"Rilevata: {s1.legal_form_detected} | Confermata: {s1.legal_form_confirmed or 'non confermata'} | Effettiva: {s1.legal_form_label}", "ProtocolAssessment"],
             ["Regime contabile", f"Rilevato: {s1.accounting_regime_detected} | Confermato: {s1.accounting_regime_confirmed or 'non confermato'} | Effettivo: {s1.accounting_regime_label}", "ProtocolAssessment"],
             ["Qualifica CCII", f"{s1.ccii_size_label} ({s1.ccii_size_qualification})", "Art. 2 co. 1 lett. d) CCII"],
-            ["Protocollo applicato", f"Protocollo {s1.protocol_code} (supportato: {'Sì' if s1.supported_by_protocol else 'No'})", f"Conferma: {s1.profile_confirmed_at or 'in attesa'}"],
+            ["Protocollo applicato", f"Protocollo {s1.protocol_code} (supportato: {'Sì' if s1.supported_by_protocol else 'No'})", f"Conferma: {_fmt_ts(s1.profile_confirmed_at)}"],
         ],
         [36.0, 108.0, 40.0],
     )
@@ -351,10 +418,10 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
     pdf.draw_table(
         ["Voce debitoria", "Importo", "Stato dato", "Periodo", "Fonti"],
         debt_rows,
-        [52.0, 38.0, 32.0, 18.0, 44.0],
+        [51.0, 38.0, 32.0, 20.0, 43.0],
     )
     if s4.deduplication_log:
-        pdf.bullets([f"Deduplicazione: {d_item}" for d_item in s4.deduplication_log[:8]])
+        pdf.bullets([_format_dedup_item(d_item) for d_item in s4.deduplication_log[:8]])
     if s4.reconciliation_notes:
         pdf.bullets([f"Riconciliazione: {n}" for n in s4.reconciliation_notes])
 
@@ -366,8 +433,8 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
         [
             m.label,
             _fmt_traced_metric_value(m),
-            m.epistemic_layer,
-            m.data_status,
+            _EPISTEMIC_LABELS.get(m.epistemic_layer, m.epistemic_layer),
+            _STATUS_TECH_LABELS.get(m.data_status, m.data_status),
             m.period or "—",
             ", ".join(m.source_refs),
         ]
@@ -376,7 +443,7 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
     pdf.draw_table(
         ["Indicatore", "Valore", "Livello epistemico", "Stato dato", "Periodo", "Fonte"],
         fin_rows,
-        [38.0, 34.0, 30.0, 26.0, 14.0, 42.0],
+        [42.0, 32.0, 25.0, 24.0, 19.0, 42.0],
         font_size=6.8,
     )
 
@@ -402,16 +469,35 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
         bg_rgb=COLOR_AMBER_BG,
         txt_rgb=COLOR_AMBER_TXT,
     )
-    ccii_rows = [
-        [
-            str(sc.get("rule_code") or "—"),
-            str(sc.get("strumento") or "—"),
-            str(sc.get("esito_simulazione") or sc.get("stato_presupposti") or "in verifica"),
-            str(sc.get("professional_approval_status") or "PENDING_APPROVAL"),
-        ]
-        for sc in s7.schede_valutazione
-    ]
-    pdf.draw_table(["Codice", "Strumento CCII", "Esito simulato (non attivo)", "Stato regola"], ccii_rows, [24.0, 82.0, 44.0, 34.0])
+    ccii_rows = []
+    for sc in s7.schede_valutazione:
+        instrument = str(sc.get("procedure_or_instrument") or sc.get("strumento") or "—")
+        outcome = str(sc.get("deterministic_outcome") or sc.get("esito_simulazione") or sc.get("stato_presupposti") or "in verifica")
+        missing_reqs = sc.get("missing_requirements") or []
+        missing_docs = sc.get("missing_documents") or []
+        indet_reqs = sc.get("indeterminable_requirements") or []
+        notes_parts: list[str] = []
+        if missing_reqs:
+            notes_parts.append("Req. mancanti: " + ", ".join(str(x) for x in missing_reqs[:2]))
+        if indet_reqs:
+            notes_parts.append("Da verificare: " + ", ".join(str(x) for x in indet_reqs[:2]))
+        if missing_docs:
+            notes_parts.append("Doc. mancanti: " + ", ".join(str(x) for x in missing_docs[:2]))
+        limits_txt = "; ".join(notes_parts) if notes_parts else "Presupposti verificati allo stato degli atti"
+        ccii_rows.append(
+            [
+                str(sc.get("rule_code") or "—"),
+                instrument,
+                outcome,
+                limits_txt,
+                str(sc.get("professional_approval_status") or "PENDING_APPROVAL"),
+            ]
+        )
+    pdf.draw_table(
+        ["Codice", "Strumento CCII", "Esito simulato", "Presupposti / Limiti", "Stato regola"],
+        ccii_rows,
+        [20.0, 52.0, 28.0, 56.0, 28.0],
+    )
     pdf.bullets(s7.reserved_professional_decisions)
 
     # SEZIONE 8
@@ -435,7 +521,12 @@ def render_technical_dossier_pdf(tech_view: TechnicalDossierView) -> bytes:
         [str(a.get("code")), str(a.get("severity", "ROSSO")), str(a.get("source", "")), _clean_text(a.get("detail"), 220)]
         for a in s9.blocking_anomalies
     ]
-    pdf.draw_table(["Codice", "Severità", "Fonte", "Dettaglio anomalia bloccante"], anom_rows, [28.0, 20.0, 32.0, 104.0], header_bg=COLOR_RED_TXT)
+    if anom_rows:
+        pdf.draw_table(["Codice", "Severità", "Fonte", "Dettaglio anomalia bloccante"], anom_rows, [28.0, 20.0, 32.0, 104.0], header_bg=COLOR_RED_TXT)
+    else:
+        pdf.paragraph("Nessuna anomalia bloccante (severità ROSSO) rilevata allo stato degli atti.", size_pt=8.2)
+    if s9.reconciliation_issues:
+        pdf.bullets([f"Verifica riconciliazione: {r}" for r in s9.reconciliation_issues])
     pdf.bullets([f"Documento mancante: {m}" for m in s9.missing_documents], empty_label="Nessun documento mancante segnalato.")
 
     # SEZIONE 10
@@ -562,12 +653,27 @@ def render_client_summary_pdf(
     # 2. Quadro sintetico delle esposizioni debitorie (solo se presenti)
     if client_view.debt_overview:
         pdf.section_heading("2", "Quadro sintetico delle esposizioni debitorie", accent_rgb=COLOR_OLIVE)
+        has_reconc_issue = bool(
+            comp.get("reconciliation_required")
+            or comp.get("reconciliation_warnings")
+            or comp.get("blocking_warnings")
+            or any(m.data_status in {"NON_RICONCILIATO", "STIMATO_DA_VERIFICARE"} for m in client_view.debt_overview)
+        )
+        if has_reconc_issue:
+            pdf.info_box(
+                "AVVERTENZA SUGLI IMPORTI NON RICONCILIATI",
+                "Gli importi contrassegnati come non riconciliati o da verificare presentano discordanze tra i documenti "
+                "esaminati e NON rappresentano un debito certo e consolidato. Lo Studio effettuerà le verifiche puntuali "
+                "prima di qualsiasi valutazione definitiva.",
+                bg_rgb=COLOR_AMBER_BG,
+                txt_rgb=COLOR_AMBER_TXT,
+            )
         debt_rows = [
             [
                 m.label,
                 _fmt_traced_metric_value(m),
                 m.period or "—",
-                m.data_status.replace("_", " "),
+                _STATUS_CLIENT_LABELS.get(m.data_status, m.data_status.replace("_", " ")),
             ]
             for m in client_view.debt_overview
         ]
@@ -586,7 +692,7 @@ def render_client_summary_pdf(
                 m.label,
                 _fmt_traced_metric_value(m),
                 m.period or "—",
-                m.data_status.replace("_", " "),
+                _STATUS_CLIENT_LABELS.get(m.data_status, m.data_status.replace("_", " ")),
             ]
             for m in client_view.key_financials
         ]
@@ -605,7 +711,12 @@ def render_client_summary_pdf(
     # 4. Documenti acquisiti e documenti da consegnare allo Studio
     pdf.section_heading("4", "Documentazione esaminata e integrazioni richieste", accent_rgb=COLOR_OLIVE)
     doc_rows = [
-        [str(d_item.get("filename")), str(d_item.get("doc_type")), str(d_item.get("period")), str(d_item.get("status"))]
+        [
+            _sanitize_client_doc_label(d_item.get("filename"), "Documento acquisito"),
+            _sanitize_client_doc_label(d_item.get("doc_type"), "Documento"),
+            str(d_item.get("period") or "n.d."),
+            str(d_item.get("status") or "ACQUISITO"),
+        ]
         for d_item in client_view.documents_received
     ]
     if doc_rows:

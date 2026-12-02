@@ -80,25 +80,47 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
         else "Fascicolo in raccolta o con documentazione incompleta: risultati soggetti a conferma e integrazione."
     )
 
-    # Nessun hash SHA-256 a 64 caratteri nella vista cliente
-    docs_received: list[dict[str, Any]] = [
-        {
-            "filename": src.filename or src.source_ref,
-            "doc_type": src.doc_type or src.source_kind,
-            "period": src.period or "n.d.",
-            "num_pages": src.num_pages,
-            "status": src.status,
-            "source_ref": src.source_ref,
-        }
-        for src in sec03.sources
-    ]
+    _DOC_TYPE_LABELS = {
+        "bilancio": "Bilancio / Situazione economico-patrimoniale",
+        "situazione_contabile": "Situazione contabile",
+        "situazione_debitoria": "Situazione debitoria",
+        "estratto_debitorio": "Estratto debitorio",
+        "visura": "Visura camerale",
+        "dichiarazione_fiscale": "Dichiarazione fiscale",
+        "centrale_rischi": "Centrale Rischi",
+        "altro": "Altro documento",
+        "document": "Documento",
+    }
+
+    def _friendly_ccii_label(item: dict[str, Any], default: str = "Strumento CCII allo studio") -> str:
+        name = str(item.get("procedure_or_instrument") or item.get("strumento") or "").strip()
+        if not name or name.upper().startswith("CCII-"):
+            return default
+        return name
+
+    # Nessun hash SHA-256 a 64 caratteri né UUID interni nella vista cliente
+    docs_received: list[dict[str, Any]] = []
+    for src in sec03.sources:
+        if src.source_kind != "document":
+            continue
+        raw_type = (src.doc_type or src.source_kind or "document").strip().lower()
+        docs_received.append(
+            {
+                "filename": src.filename or "Documento acquisito",
+                "doc_type": _DOC_TYPE_LABELS.get(raw_type, raw_type.replace("_", " ").capitalize()),
+                "period": src.period or "n.d.",
+                "num_pages": src.num_pages,
+                "status": src.status,
+                "source_ref": src.source_ref,
+            }
+        )
 
     # Percorsi CCII presentati esclusivamente come ipotesi preliminari allo studio (zero deliberazioni)
     ccii_paths: list[dict[str, Any]] = []
     for item in sec07.strumenti_con_presupposti_formali_da_approfondire:
         ccii_paths.append(
             {
-                "strumento": item.get("strumento") or item.get("rule_code") or "Strumento CCII",
+                "strumento": _friendly_ccii_label(item, "Percorso di regolazione CCII allo studio"),
                 "stato": "Ipotesi allo studio (verifica presupposti richiesta)",
                 "nota": "Nessuna attivazione deliberata: richiede valutazione e approvazione del professionista.",
             }
@@ -106,7 +128,7 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
     for item in sec07.strumenti_sospesi_dati_insufficienti:
         ccii_paths.append(
             {
-                "strumento": item.get("strumento") or item.get("rule_code") or "Strumento CCII",
+                "strumento": _friendly_ccii_label(item, "Percorso CCII sospeso per dati incompleti"),
                 "stato": "Sospeso per documentazione mancante",
                 "nota": "Valutazione subordinata al completamento dei documenti indicati dallo Studio.",
             }
@@ -115,7 +137,7 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
         for scheda in sec07.schede_valutazione[:4]:
             ccii_paths.append(
                 {
-                    "strumento": scheda.get("strumento") or scheda.get("rule_code") or "Analisi CCII",
+                    "strumento": _friendly_ccii_label(scheda, "Analisi preliminare CCII"),
                     "stato": "In esame preliminare (non attivo)",
                     "nota": "Regole normative in verifica professionale: nessuna procedura raccomandata.",
                 }
@@ -172,6 +194,12 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
             "total_documents": sec03.total_documents,
             "missing_count": len(sec09.missing_documents),
             "reconciliation_required": sec04.reconciliation_required,
+            "reconciliation_warnings": list(sec09.reconciliation_issues),
+            "blocking_warnings": [
+                str(a.get("detail") or "")
+                for a in sec09.blocking_anomalies
+                if a.get("detail")
+            ],
         },
         key_financials=[m.model_copy(deep=True) for m in sec05.key_metrics],
         debt_overview=[m.model_copy(deep=True) for m in sec04.key_totals],

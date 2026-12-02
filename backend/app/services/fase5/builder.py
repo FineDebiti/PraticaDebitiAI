@@ -95,7 +95,10 @@ def _fmt_num_eur(val: Optional[float]) -> str:
     if val is None:
         return "N/D (NULL)"
     d = Decimal(str(val)).quantize(Decimal("0.01"))
-    return f"{d:.2f} EUR"
+    sign = "-" if d < 0 else ""
+    int_part, dec_part = f"{abs(d):.2f}".split(".")
+    grouped = f"{int(int_part):,}".replace(",", ".")
+    return f"{sign}€ {grouped},{dec_part}"
 
 
 def compute_source_state_fingerprint(
