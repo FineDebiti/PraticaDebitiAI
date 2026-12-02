@@ -1191,3 +1191,222 @@ def test_audit_no_false_invalidation_on_non_analytical_events(db_session, syn_ca
     assert v1_after.dossier_meta.source_state_current_match is True
     assert v1_after.current_approval_overlay is not None
     assert v1_after.current_approval_overlay.current_source_state_fingerprint == fp_before
+
+
+def test_fase61_anom01_ccii_matrix_names_in_technical_and_client_pdf(db_session, syn_cases):
+    """ANOM-F6-01: tutte le 14 schede CCII devono esporre nomi reali, esiti reali e mai codici grezzi CCII-* nella vista cliente."""
+    import io
+    import re
+    import pdfplumber
+    from app.services.fase5 import project_client_view, project_technical_view, render_client_summary_pdf, render_technical_dossier_pdf
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    dossier = build_unified_dossier(db_session, case.id, include_qwen=False)
+    assert len(dossier.sec07_strumenti_ccii.schede_valutazione) == 14
+
+    tech_pdf = render_technical_dossier_pdf(project_technical_view(dossier))
+    with pdfplumber.open(io.BytesIO(tech_pdf)) as pdf_t:
+        tech_text = "\n".join((p.extract_text() or "") for p in pdf_t.pages)
+
+    assert "in verifica" not in tech_text
+    for sc in dossier.sec07_strumenti_ccii.schede_valutazione:
+        instr = sc.get("procedure_or_instrument") or ""
+        assert instr
+        # Verifica la presenza del nome reale (almeno la parola principale in caso di a-capo PDF)
+        first_token = instr.split()[0]
+        assert first_token in tech_text
+
+    cli_view = project_client_view(dossier)
+    assert cli_view.ccii_paths_under_review
+    for row in cli_view.ccii_paths_under_review:
+        assert not str(row["strumento"]).startswith("CCII-")
+
+    cli_pdf = render_client_summary_pdf(cli_view, mode="draft")
+    with pdfplumber.open(io.BytesIO(cli_pdf)) as pdf_c:
+        cli_text = "\n".join((p.extract_text() or "") for p in pdf_c.pages)
+    assert re.search(r"\bCCII-[A-Z0-9-]+\b", cli_text) is None
+
+
+def test_fase61_anom02_prompt_composer_compact_and_deduplicated(db_session, syn_cases, monkeypatch):
+    """ANOM-F6-02: il prompt Fase 4 deduplica i documenti mancanti e include i vincoli di compattezza senza allentare i guardrail."""
+    import json
+    from unittest.mock import patch
+    from app.services.fase4.qwen_client import invoke_local_qwen
+
+    monkeypatch.setattr(settings, "fase4_prompt_composer_enabled", True)
+    monkeypatch.setattr(settings, "dossierlex_env", "dev_isolated")
+    case = syn_cases["SYN-A-ORDINARIA-SOPRA"]
+    pkg = preview_fase4_prompt(db_session, case.id)
+
+    marker = "=== MOD_CONTESTO_DETERMINISTICO_FASI_1_3 ===\n"
+    after = pkg.user_prompt.split(marker, 1)[1]
+    facts_json_str = after.split("\n\n=== MOD_ESTRATTI_DOCUMENTALI_SANITIZZATI ===", 1)[0]
+    facts = json.loads(facts_json_str)
+
+    miss = facts["missing_documents"]
+    assert len(miss) == len(set(miss)), "missing_documents nel prompt non deve contenere duplicati"
+    assert "COMPATEZZA DEL JSON" in pkg.system_prompt
+    assert "VIETATO scrivere 'insolvenza'" in pkg.system_prompt
+
+    captured_payload: dict = {}
+
+    class _FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "model": "qwen/qwen3.8-27b",
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": '{"schema_version":"FASE4-OUT-v1"}'},
+                    }
+                ],
+            }
+
+    class _FakeClient:
+        def __init__(self, timeout=None):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, json=None, headers=None):
+            captured_payload.update(json or {})
+            return _FakeResp()
+
+    with patch("app.services.fase4.qwen_client.httpx.Client", _FakeClient):
+        parsed, used_model, _ = invoke_local_qwen(pkg.system_prompt, pkg.user_prompt)
+
+    assert parsed["schema_version"] == "FASE4-OUT-v1"
+    assert used_model == "qwen/qwen3.8-27b"
+    assert captured_payload["max_tokens"] == 3200
+
+
+def test_fase61_anom03_dedup_log_human_readable_and_client_no_uuids(db_session, syn_cases):
+    """ANOM-F6-03: nessuna stampa di dict grezzi Python né UUID/prefissi tecnici Document:/FinancialStatement: nel PDF Cliente."""
+    import io
+    import re
+    import pdfplumber
+    from app.services.fase5 import project_client_view, project_technical_view, render_client_summary_pdf, render_technical_dossier_pdf
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    dossier = build_unified_dossier(db_session, case.id, include_qwen=False)
+    dossier.sec04_esposizioni_debitorie.deduplication_log = [
+        {
+            "key": "ade_cartelle",
+            "kept_source": "DebtLedger:ADeR_2025",
+            "dropped_source": "FinancialStatement:DebitiTributari",
+            "dropped_amount": 185000.0,
+            "reason": "priorita_fonte_certificata_rispetto_a_voce_contabile",
+        }
+    ]
+
+    tech_pdf = render_technical_dossier_pdf(project_technical_view(dossier))
+    with pdfplumber.open(io.BytesIO(tech_pdf)) as pdf_t:
+        tech_text = "\n".join((p.extract_text() or "") for p in pdf_t.pages)
+
+    assert "{'key':" not in tech_text
+    assert "kept_source" not in tech_text
+    assert "Deduplicazione 'ade_cartelle'" in tech_text
+    assert "€ 185.000,00" in tech_text
+    assert ".." not in tech_text
+
+    cli_view = project_client_view(dossier)
+    assert len(cli_view.documents_received) == 6
+    cli_pdf = render_client_summary_pdf(cli_view, mode="draft")
+    with pdfplumber.open(io.BytesIO(cli_pdf)) as pdf_c:
+        cli_text = "\n".join((p.extract_text() or "") for p in pdf_c.pages)
+
+    assert "Documento ricevuto" in cli_text
+    assert "syn1_visura.pdf" in cli_text
+    assert "FinancialStatement:" not in cli_text
+    assert "Document:" not in cli_text
+    assert re.search(r"\b[0-9a-fA-F]{32}\b", cli_text) is None
+    assert re.search(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", cli_text) is None
+
+
+def test_fase61_anom04_client_pdf_warning_for_unreconciled_amounts(db_session, syn_cases):
+    """ANOM-F6-04: in caso di importi non riconciliati (SYN-B-INCOMPLETA-RICONC), il PDF Cliente mostra avvertenza esplicita senza UUID grezzi; assente se debiti coerenti."""
+    import io
+    import re
+    import pdfplumber
+    from app.services.fase5 import project_client_view, render_client_summary_pdf
+
+    case = syn_cases["SYN-B-INCOMPLETA-RICONC"]
+    dossier = build_unified_dossier(db_session, case.id, include_qwen=False)
+    cli_pdf = render_client_summary_pdf(project_client_view(dossier), mode="draft")
+    with pdfplumber.open(io.BytesIO(cli_pdf)) as pdf_c:
+        cli_text = "\n".join((p.extract_text() or "") for p in pdf_c.pages)
+
+    cli_norm = " ".join(cli_text.split())
+    assert "AVVERTENZA SUGLI IMPORTI NON RICONCILIATI" in cli_norm
+    assert "NON rappresentano un debito certo e consolidato" in cli_norm
+    assert "RICONCILIAZIONE_BANCA_CR_" not in cli_text
+    assert re.search(r"\b[0-9a-fA-F]{32}\b", cli_text) is None
+
+    case_ok = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    dossier_ok = build_unified_dossier(db_session, case_ok.id, include_qwen=False)
+    cli_ok_pdf = render_client_summary_pdf(project_client_view(dossier_ok), mode="draft")
+    with pdfplumber.open(io.BytesIO(cli_ok_pdf)) as pdf_ok:
+        cli_ok_text = "\n".join((p.extract_text() or "") for p in pdf_ok.pages)
+    assert "AVVERTENZA SUGLI IMPORTI NON RICONCILIATI" not in cli_ok_text
+
+
+def test_fase61_anom05_sec09_no_misleading_empty_table_and_no_orphan_sec12(db_session, syn_cases):
+    """ANOM-F6-05: Sezione 09 senza anomalie ROSSO non stampa testo fuorviante di tabella vuota e Sezione 12 non è orfana."""
+    import io
+    import pdfplumber
+    from app.services.fase5 import project_technical_view, render_technical_dossier_pdf
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    dossier = build_unified_dossier(db_session, case.id, include_qwen=False)
+    dossier.sec09_mancanze_e_verifiche.blocking_anomalies = []
+
+    tech_pdf = render_technical_dossier_pdf(project_technical_view(dossier))
+    with pdfplumber.open(io.BytesIO(tech_pdf)) as pdf_t:
+        pages_text = [p.extract_text() or "" for p in pdf_t.pages]
+    full_text = "\n".join(pages_text)
+
+    assert "Nessun dato disponibile nella presente tabella." not in full_text
+    assert "Nessuna anomalia bloccante (severità ROSSO) rilevata" in full_text
+    assert "Period/o" not in full_text
+    assert "CALCOLO_DETERMINI" not in full_text
+
+    # Verifica che la pagina contenente 'SEZIONE 12' contenga anche la tabella del registro elaborazioni (mai titolo orfano)
+    sec12_pages = [p for p in pages_text if "SEZIONE 12" in p]
+    assert sec12_pages
+    assert "Elemento di tracciabilità" in sec12_pages[0]
+    assert "Schema Dossier Unico" in sec12_pages[0]
+
+
+def test_fase61_anom06_timestamp_and_narrative_eur_italian_format(db_session, syn_cases):
+    """ANOM-F6-06: timestamp Sec. 01 formattato YYYY-MM-DD HH:MM e importi narrativi Sec. 06/11 in formato € italiano."""
+    import io
+    import re
+    import pdfplumber
+    from app.services.fase5 import project_technical_view, render_technical_dossier_pdf
+
+    case = syn_cases["SYN-B-COMPLETA-SOPRA"]
+    dossier = build_unified_dossier(db_session, case.id, include_qwen=False)
+
+    sec06_texts = " ".join(i.text for i in dossier.sec06_rischi_e_limiti.indicatori_tensione_finanziaria)
+    sec11_txt = dossier.sec11_conclusioni_preliminari.sintesi_deterministica_non_vincolante
+    combined_narrative = f"{sec06_texts}\n{sec11_txt}"
+
+    assert "EUR" not in combined_narrative
+    assert "€" in combined_narrative
+    # Verifica formato € italiano con separatore migliaia '.' e decimali ',' (es. € 640.000,00 o -€ 143.000,00)
+    assert re.search(r"-?€\s\d{1,3}(?:\.\d{3})*,\d{2}", combined_narrative) is not None
+
+    tech_pdf = render_technical_dossier_pdf(project_technical_view(dossier))
+    with pdfplumber.open(io.BytesIO(tech_pdf)) as pdf_t:
+        page1 = pdf_t.pages[0].extract_text() or ""
+
+    # Nessun timestamp ISO grezzo con microsecondi in Sec. 01
+    assert re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", page1) is None

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import re
 from urllib.parse import urlparse
 
@@ -11,6 +12,8 @@ import httpx
 
 from app.config import settings
 from app.services.llm_providers.base import parse_json_with_status
+
+logger = logging.getLogger("dossierlex.fase4.qwen_client")
 
 FORBIDDEN_CLOUD_HOST_TOKENS = (
     "openai.com",
@@ -97,7 +100,7 @@ def invoke_local_qwen(
         "temperature": 0.0,
         "seed": 7,
         "stream": False,
-        "max_tokens": 2500,
+        "max_tokens": 3200,
     }
 
     try:
@@ -118,7 +121,18 @@ def invoke_local_qwen(
     if not raw_txt:
         raw_txt = (msg.get("reasoning_content") or "").strip()
 
-    if choice.get("finish_reason") == "length":
+    finish_reason = choice.get("finish_reason")
+    usage = body.get("usage") or {}
+    logger.info(
+        "qwen_local_response model=%s finish_reason=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s",
+        body.get("model") or target_model,
+        finish_reason,
+        usage.get("prompt_tokens"),
+        usage.get("completion_tokens"),
+        usage.get("total_tokens"),
+    )
+
+    if finish_reason == "length":
         raise LocalQwenInvalidJsonError("Output Qwen troncato (finish_reason=length).", raw_text=raw_txt)
 
     cleaned = re.sub(r"<think>.*?</think>", "", raw_txt, flags=re.DOTALL).strip()
