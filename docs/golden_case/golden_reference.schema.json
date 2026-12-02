@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dossierlex.local/schemas/golden_reference_v1.schema.json",
+  "title": "DossierLex Golden Reference v1",
+  "description": "Schema canonico indipendente per la validazione su Golden Case reale. Compilato dallo Studio prima e indipendentemente dall'esecuzione di DossierLex.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "meta",
+    "sec01_profilo_atteso",
+    "sec02_gate0_atteso",
+    "sec04_esposizioni_debitorie_attese",
+    "sec05_economico_patrimoniale_atteso",
+    "sec07_matrice_ccii_attesa",
+    "missing_data_and_anomalies_expected"
+  ],
+  "$defs": {
+    "decimalOrNull": {
+      "type": ["string", "null"],
+      "pattern": "^-?\\d+\\.\\d{2}$",
+      "description": "Importo esatto con due decimali (es. '185420.50' o '-143000.00'), oppure null se il dato è assente/indeterminabile. Vietata qualsiasi conversione automatica di null in '0.00'."
+    },
+    "reliabilityStatus": {
+      "type": "string",
+      "enum": [
+        "VERIFICATO",
+        "NON_RICONCILIATO",
+        "STIMATO_DA_VERIFICARE",
+        "NON_DISPONIBILE"
+      ]
+    },
+    "sourceCitation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "document_filename",
+        "document_sha256",
+        "page",
+        "reference",
+        "determination_criterion"
+      ],
+      "properties": {
+        "document_filename": { "type": "string", "minLength": 1 },
+        "document_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "page": { "type": ["string", "integer", "null"] },
+        "reference": { "type": "string", "minLength": 1 },
+        "determination_criterion": { "type": "string", "minLength": 1 }
+      }
+    },
+    "goldenValueEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value_eur",
+        "nature",
+        "period",
+        "source",
+        "reliability_status",
+        "verified_by",
+        "verified_at"
+      ],
+      "properties": {
+        "value_eur": { "$ref": "#/$defs/decimalOrNull" },
+        "nature": {
+          "type": "string",
+          "enum": [
+            "cassa",
+            "firma_garanzia",
+            "contestato_sospeso",
+            "piano_pagamento",
+            "indicatore_economico",
+            "indicatore_patrimoniale",
+            "indicatore_finanziario",
+            "soglia_ccii"
+          ]
+        },
+        "period": {
+          "type": ["string", "null"],
+          "pattern": "^\\d{4}(-\\d{2})?$"
+        },
+        "source": { "$ref": "#/$defs/sourceCitation" },
+        "reliability_status": { "$ref": "#/$defs/reliabilityStatus" },
+        "verified_by": { "type": "string", "minLength": 1 },
+        "verified_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": { "type": "string" }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "GOLDEN-REF-v1"
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "golden_case_id",
+        "assessment_date",
+        "compiled_by",
+        "compiled_at",
+        "independent_from_dossierlex",
+        "zero_missing_to_zero_conversion",
+        "source_documents"
+      ],
+      "properties": {
+        "golden_case_id": { "type": "string", "minLength": 1 },
+        "assessment_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "compiled_by": { "type": "string", "minLength": 1 },
+        "compiled_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "independent_from_dossierlex": { "type": "boolean", "const": true },
+        "zero_missing_to_zero_conversion": { "type": "boolean", "const": true },
+        "source_documents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["filename", "sha256", "doc_type_expected", "period", "pages"],
+            "properties": {
+              "filename": { "type": "string", "minLength": 1 },
+              "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+              "doc_type_expected": { "type": "string", "minLength": 1 },
+              "period": { "type": ["string", "null"] },
+              "pages": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+    "sec01_profilo_atteso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "legal_form_expected",
+        "accounting_regime_expected",
+        "protocol_code_expected",
+        "ccii_size_qualification_expected",
+        "ccii_thresholds_by_year",
+        "verified_by",
+        "verified_at"
+      ],
+      "properties": {
+        "legal_form_expected": { "type": "string", "minLength": 1 },
+        "accounting_regime_expected": { "type": "string", "minLength": 1 },
+        "protocol_code_expected": { "type": "string", "enum": ["A", "B", "NEUTRO"] },
+        "ccii_size_qualification_expected": { "type": "string", "minLength": 1 },
+        "ccii_thresholds_by_year": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["year", "attivo_eur", "ricavi_eur", "debiti_eur", "source", "reliability_status"],
+            "properties": {
+              "year": { "type": "string", "pattern": "^\\d{4}$" },
+              "attivo_eur": { "$ref": "#/$defs/decimalOrNull" },
+              "ricavi_eur": { "$ref": "#/$defs/decimalOrNull" },
+              "debiti_eur": { "$ref": "#/$defs/decimalOrNull" },
+              "source": { "$ref": "#/$defs/sourceCitation" },
+              "reliability_status": { "$ref": "#/$defs/reliabilityStatus" }
+            }
+          }
+        },
+        "verified_by": { "type": "string", "minLength": 1 },
+        "verified_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+      }
+    },
+    "sec02_gate0_atteso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dossier_completeness_status",
+        "conclusivity_level",
+        "missing_p0_expected",
+        "verified_by",
+        "verified_at"
+      ],
+      "properties": {
+        "dossier_completeness_status": { "type": "string", "minLength": 1 },
+        "conclusivity_level": { "type": "string", "minLength": 1 },
+        "missing_p0_expected": { "type": "array", "items": { "type": "string" } },
+        "verified_by": { "type": "string", "minLength": 1 },
+        "verified_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+      }
+    },
+    "sec04_esposizioni_debitorie_attese": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stato_dato_expected",
+        "reconciliation_required_expected",
+        "cr_reference_period_expected",
+        "totals",
+        "creditors_expected"
+      ],
+      "properties": {
+        "stato_dato_expected": { "$ref": "#/$defs/reliabilityStatus" },
+        "reconciliation_required_expected": { "type": "boolean" },
+        "cr_reference_period_expected": { "type": ["string", "null"] },
+        "cr_temporal_status_expected": { "type": ["string", "null"] },
+        "totals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "debt_ledger.esposizioni_per_cassa_certe",
+            "debt_ledger.esposizioni_di_firma_e_garanzie",
+            "debt_ledger.posizioni_contestate_sospese",
+            "debt_ledger.piani_pagamento_residui",
+            "debt_ledger.posizioni_documentate_cassa",
+            "debt_ledger.posizioni_riferite_cassa"
+          ],
+          "properties": {
+            "debt_ledger.esposizioni_per_cassa_certe": { "$ref": "#/$defs/goldenValueEntry" },
+            "debt_ledger.esposizioni_di_firma_e_garanzie": { "$ref": "#/$defs/goldenValueEntry" },
+            "debt_ledger.posizioni_contestate_sospese": { "$ref": "#/$defs/goldenValueEntry" },
+            "debt_ledger.piani_pagamento_residui": { "$ref": "#/$defs/goldenValueEntry" },
+            "debt_ledger.posizioni_documentate_cassa": { "$ref": "#/$defs/goldenValueEntry" },
+            "debt_ledger.posizioni_riferite_cassa": { "$ref": "#/$defs/goldenValueEntry" }
+          }
+        },
+        "creditors_expected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "creditor_canonical",
+              "category",
+              "debt_nature",
+              "amount_eur",
+              "period",
+              "source",
+              "reliability_status",
+              "expected_dedup_behavior",
+              "verified_by",
+              "verified_at"
+            ],
+            "properties": {
+              "creditor_canonical": { "type": "string", "minLength": 1 },
+              "category": { "type": "string", "minLength": 1 },
+              "debt_nature": {
+                "type": "string",
+                "enum": ["cassa", "firma_garanzia", "contestato", "sospeso", "rateazione", "da_verificare"]
+              },
+              "amount_eur": { "$ref": "#/$defs/decimalOrNull" },
+              "period": { "type": ["string", "null"] },
+              "source": { "$ref": "#/$defs/sourceCitation" },
+              "reliability_status": { "$ref": "#/$defs/reliabilityStatus" },
+              "expected_dedup_behavior": {
+                "type": "string",
+                "enum": ["kept", "dropped_duplicate", "reconciliation_flagged"]
+              },
+              "verified_by": { "type": "string", "minLength": 1 },
+              "verified_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+            }
+          }
+        }
+      }
+    },
+    "sec05_economico_patrimoniale_atteso": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference_period", "metrics"],
+      "properties": {
+        "reference_period": { "type": ["string", "null"] },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ebitda",
+            "ebit",
+            "risultato_netto",
+            "patrimonio_netto",
+            "ccn_operativo",
+            "pfn_esma",
+            "pfn_gestionale",
+            "quadratura_sp"
+          ],
+          "properties": {
+            "ebitda": { "$ref": "#/$defs/goldenValueEntry" },
+            "ebit": { "$ref": "#/$defs/goldenValueEntry" },
+            "risultato_netto": { "$ref": "#/$defs/goldenValueEntry" },
+            "patrimonio_netto": { "$ref": "#/$defs/goldenValueEntry" },
+            "ccn_operativo": { "$ref": "#/$defs/goldenValueEntry" },
+            "pfn_esma": { "$ref": "#/$defs/goldenValueEntry" },
+            "pfn_gestionale": { "$ref": "#/$defs/goldenValueEntry" },
+            "quadratura_sp": { "$ref": "#/$defs/goldenValueEntry" }
+          }
+        }
+      }
+    },
+    "sec07_matrice_ccii_attesa": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "all_rules_must_be_pending_approval",
+        "automatic_recommendation_must_be_null",
+        "rules"
+      ],
+      "properties": {
+        "all_rules_must_be_pending_approval": { "type": "boolean", "const": true },
+        "automatic_recommendation_must_be_null": { "type": "boolean", "const": true },
+        "rules": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "expected_outcome",
+              "must_remain_pending_approval",
+              "verified_by",
+              "verified_at"
+            ],
+            "properties": {
+              "expected_outcome": {
+                "type": "string",
+                "enum": [
+                  "SODDISFATTO",
+                  "NON_SODDISFATTO",
+                  "NON_DETERMINABILE",
+                  "SOSPESA_PERIMETRO",
+                  "SOSPESA_NORMA_IN_VERIFICA"
+                ]
+              },
+              "must_remain_pending_approval": { "type": "boolean", "const": true },
+              "notes": { "type": "string" },
+              "verified_by": { "type": "string", "minLength": 1 },
+              "verified_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+            }
+          }
+        }
+      }
+    },
+    "missing_data_and_anomalies_expected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "description", "source_or_gap", "verified_by", "verified_at"],
+        "properties": {
+          "code": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "source_or_gap": { "type": "string", "minLength": 1 },
+          "verified_by": { "type": "string", "minLength": 1 },
+          "verified_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+        }
+      }
+    }
+  }
+}

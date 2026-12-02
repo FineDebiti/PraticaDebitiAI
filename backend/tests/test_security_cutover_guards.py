@@ -182,3 +182,59 @@ def test_backup_crypto_aead_roundtrip_tamper_truncation_and_salted_compat(tmp_pa
     )
     assert sha_legacy == expected_sha
     assert legacy_out.getvalue() == plaintext
+
+
+def test_golden_isolated_db_policy_and_fase45_env_guards(monkeypatch):
+    from fastapi import HTTPException
+    from app.services.fase4.service import assert_fase4_enabled
+    from app.services.fase5.service import assert_fase5_enabled
+
+    golden_url = "postgresql+psycopg://dossierlex_golden:pw@db_golden:5432/dossierlex_golden"
+    assert (
+        validate_database_url_policy(
+            golden_url, local_db_only=False, env_name="golden_isolated"
+        )
+        == golden_url
+    )
+
+    with pytest.raises(RuntimeError):
+        validate_database_url_policy(
+            "postgresql+psycopg://postgres.projectref:pw@aws-0-eu-central-1.pooler.supabase.com:6543/postgres",
+            local_db_only=False,
+            env_name="golden_isolated",
+        )
+
+    with pytest.raises(RuntimeError):
+        validate_database_url_policy(
+            "postgresql+psycopg://user:pw@external-pg.example.org:5432/app",
+            local_db_only=True,
+            env_name="golden_isolated",
+        )
+
+    # Disattivati per default anche su golden_isolated -> HTTP 403
+    monkeypatch.setattr(settings, "dossierlex_env", "golden_isolated")
+    monkeypatch.setattr(settings, "fase4_prompt_composer_enabled", False)
+    monkeypatch.setattr(settings, "fase4_prompt_composer_allowed_envs", "golden_isolated")
+    monkeypatch.setattr(settings, "fase5_unified_dossier_enabled", False)
+    monkeypatch.setattr(settings, "fase5_unified_dossier_allowed_envs", "golden_isolated")
+    with pytest.raises(HTTPException) as e4:
+        assert_fase4_enabled()
+    assert e4.value.status_code == 403
+    with pytest.raises(HTTPException) as e5:
+        assert_fase5_enabled()
+    assert e5.value.status_code == 403
+
+    # Consentiti su golden_isolated quando esplicitamente abilitati; bloccati su operativo o dev_isolated
+    monkeypatch.setattr(settings, "fase4_prompt_composer_enabled", True)
+    monkeypatch.setattr(settings, "fase5_unified_dossier_enabled", True)
+    assert_fase4_enabled()
+    assert_fase5_enabled()
+
+    for forbidden_env in ("operativo", "dev_isolated", "default"):
+        monkeypatch.setattr(settings, "dossierlex_env", forbidden_env)
+        with pytest.raises(HTTPException) as ef4:
+            assert_fase4_enabled()
+        assert ef4.value.status_code == 403
+        with pytest.raises(HTTPException) as ef5:
+            assert_fase5_enabled()
+        assert ef5.value.status_code == 403

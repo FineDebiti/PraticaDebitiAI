@@ -1,8 +1,12 @@
 .env
 .env.local
 .env.dev
+.env.golden
+.env.golden.*
+!.env.golden.example
 .env.staging
 .env.operativo
+golden_case_private/
 .env.*.local
 .env.*.next
 .env.*.secret

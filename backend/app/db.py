@@ -9,6 +9,7 @@ LOCAL_DB_HOSTS = frozenset({
     "::1",
     "db",
     "db_dev",
+    "db_golden",
     "db_op_staging",
     "db_operativo",
     "postgres",
@@ -40,7 +41,7 @@ def validate_database_url_policy(
         return db_url
 
     normalized_env = (env_name or "").strip().lower()
-    enforce = bool(local_db_only or normalized_env.startswith(("dev", "operativo", "local")))
+    enforce = bool(local_db_only or normalized_env.startswith(("dev", "operativo", "local", "golden")))
     if not enforce:
         return db_url
 

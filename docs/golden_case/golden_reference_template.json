@@ -1,0 +1,315 @@
+{
+  "schema_version": "GOLDEN-REF-v1",
+  "meta": {
+    "golden_case_id": "GC-01-SOSTITUISCI",
+    "assessment_date": "2026-11-30",
+    "compiled_by": "<Nome Cognome Professionista Studio>",
+    "compiled_at": "2026-12-02",
+    "independent_from_dossierlex": true,
+    "zero_missing_to_zero_conversion": true,
+    "source_documents": [
+      {
+        "filename": "<documento_esempio_bilancio.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "bilancio",
+        "period": "2025",
+        "pages": 1
+      }
+    ]
+  },
+  "sec01_profilo_atteso": {
+    "legal_form_expected": "<societa_capitali_srl | cooperativa | impresa_individuale | ...>",
+    "accounting_regime_expected": "<ordinaria | semplificata>",
+    "protocol_code_expected": "B",
+    "ccii_size_qualification_expected": "<non_minore | impresa_minore | non_determinabile>",
+    "ccii_thresholds_by_year": [
+      {
+        "year": "2025",
+        "attivo_eur": null,
+        "ricavi_eur": null,
+        "debiti_eur": null,
+        "source": {
+          "document_filename": "<documento_bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<SP Attivo / CE A1 / SP Passivo D>",
+          "determination_criterion": "<valore puntuale di bilancio>"
+        },
+        "reliability_status": "NON_DISPONIBILE"
+      }
+    ],
+    "verified_by": "<Professionista>",
+    "verified_at": "2026-12-02"
+  },
+  "sec02_gate0_atteso": {
+    "dossier_completeness_status": "<fascicolo_confermato | in_raccolta>",
+    "conclusivity_level": "<PREANALISI_SU_FASCICOLO_CONFERMATO | DIAGNOSI_PRELIMINARE_DELIMITATA>",
+    "missing_p0_expected": [],
+    "verified_by": "<Professionista>",
+    "verified_at": "2026-12-02"
+  },
+  "sec04_esposizioni_debitorie_attese": {
+    "stato_dato_expected": "VERIFICATO",
+    "reconciliation_required_expected": false,
+    "cr_reference_period_expected": "2026-10",
+    "cr_temporal_status_expected": "OMOGENEO",
+    "totals": {
+      "debt_ledger.esposizioni_per_cassa_certe": {
+        "value_eur": null,
+        "nature": "cassa",
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<documento.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<sezione/rigo>",
+          "determination_criterion": "<somma posizioni certe per cassa al netto di duplicazioni CR/Bilancio/AdER>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+          "verified_at": "2026-12-02"
+      },
+      "debt_ledger.esposizioni_di_firma_e_garanzie": {
+        "value_eur": null,
+        "nature": "firma_garanzia",
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<cr.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<Crediti di firma>",
+          "determination_criterion": "<esposizioni di firma e garanzie distinte dal debito per cassa>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "debt_ledger.posizioni_contestate_sospese": {
+        "value_eur": null,
+        "nature": "contestato_sospeso",
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<ader.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<carichi sospesi/contestati>",
+          "determination_criterion": "<somma importi formalmente sospesi o contestati>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "debt_ledger.piani_pagamento_residui": {
+        "value_eur": null,
+        "nature": "piano_pagamento",
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<ader.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<piani di rateazione>",
+          "determination_criterion": "<debito residuo da piani di pagamento attivi>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "debt_ledger.posizioni_documentate_cassa": {
+        "value_eur": null,
+        "nature": "cassa",
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<cr_e_ader.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<tutte le fonti certe/documentate>",
+          "determination_criterion": "<somma posizioni per cassa assistite da pezza giustificativa>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "debt_ledger.posizioni_riferite_cassa": {
+        "value_eur": null,
+        "nature": "cassa",
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<dichiarazione_cliente>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<solo se riferite senza pezza>",
+          "determination_criterion": "<posizioni riferite dal cliente prive di riscontro documentale>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      }
+    },
+    "creditors_expected": [
+      {
+        "creditor_canonical": "<Nome Creditore>",
+        "category": "banca",
+        "debt_nature": "cassa",
+        "amount_eur": null,
+        "period": "2026-10",
+        "source": {
+          "document_filename": "<documento.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<rigo creditore>",
+          "determination_criterion": "<importo nominale documentato>"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "expected_dedup_behavior": "kept",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      }
+    ]
+  },
+  "sec05_economico_patrimoniale_atteso": {
+    "reference_period": "2025",
+    "metrics": {
+      "ebitda": {
+        "value_eur": null,
+        "nature": "indicatore_economico",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "CE A - B + B10a + B10b + B10c",
+          "determination_criterion": "CNDCEC_2024: (A - B) + B10a + B10b + B10c"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "ebit": {
+        "value_eur": null,
+        "nature": "indicatore_economico",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "CE A - B",
+          "determination_criterion": "Differenza tra valore e costi della produzione (A - B)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "risultato_netto": {
+        "value_eur": null,
+        "nature": "indicatore_economico",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "CE 21 Utile/Perdita d'esercizio",
+          "determination_criterion": "Dato di chiusura Conto Economico"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "patrimonio_netto": {
+        "value_eur": null,
+        "nature": "indicatore_patrimoniale",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "SP Passivo A",
+          "determination_criterion": "Totale Patrimonio Netto (Voce A Passivo)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "ccn_operativo": {
+        "value_eur": null,
+        "nature": "indicatore_finanziario",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "Rimanenze + Crediti comm. - Debiti fornitori",
+          "determination_criterion": "CCN operativo caratteristico"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "pfn_esma": {
+        "value_eur": null,
+        "nature": "indicatore_finanziario",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "ESMA 32-382-1138",
+          "determination_criterion": "Debiti finanziari correnti e non correnti + leasing - disponibilità liquide"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "pfn_gestionale": {
+        "value_eur": null,
+        "nature": "indicatore_finanziario",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio_e_ader.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "PFN ESMA + scaduto fiscale/commerciale",
+          "determination_criterion": "PFN gestionale riclassificata"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      },
+      "quadratura_sp": {
+        "value_eur": null,
+        "nature": "indicatore_patrimoniale",
+        "period": "2025",
+        "source": {
+          "document_filename": "<bilancio.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "Totale Attivo - (Totale Passivo + PN)",
+          "determination_criterion": "Controllo aritmetico di quadratura"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Professionista>",
+        "verified_at": "2026-12-02"
+      }
+    }
+  },
+  "sec07_matrice_ccii_attesa": {
+    "all_rules_must_be_pending_approval": true,
+    "automatic_recommendation_must_be_null": true,
+    "rules": {
+      "CCII-DIM-01": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-ALL-01": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CPQ-01": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CNC-01": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CNC-02": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CNC-MP": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CNC-PREM": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CNC-TF": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-CS-01": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-ADR-01": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-PRO-CP": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-PERI-CM": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-PERI-CONS": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" },
+      "CCII-PERI-LC": { "expected_outcome": "NON_DETERMINABILE", "must_remain_pending_approval": true, "verified_by": "<Avvocato>", "verified_at": "2026-12-02" }
+    }
+  },
+  "missing_data_and_anomalies_expected": []
+}
