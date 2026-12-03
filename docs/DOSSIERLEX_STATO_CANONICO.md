@@ -6,11 +6,11 @@
 
 ## 1. Stato raggiunto
 
-- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Sottofase Preparazione ambiente Golden Case isolato e Smoke Test sintetico** completata su branch dedicato `feat/fase62-golden-case`.
+- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** superati con giudizio **`GOLDEN CASE PRONTO PER IL COLLAUDO REALE`** su branch dedicato `feat/fase62-golden-case`.
 - **Branch canonico di integrazione:** `DossierLex_1` -> `e201bcbefacf39c5c7546b0f4e0bdc529ea72c49` (`checkpoint/fase6.1-consolidata`).
-- **Branch di sviluppo corrente:** `feat/fase62-golden-case` (pronto per checkpoint `checkpoint/fase62-golden-env-ready`).
+- **Branch di sviluppo corrente:** `feat/fase62-golden-case` (checkpoint `checkpoint/fase62-audit-superato`).
 - **Branch di release preservato:** `master` -> `e6927a8a31d77ee63031c5a6b0c2ec3e6270d18d` (nessuna modifica).
-- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`210 passed`** in `22.58s` (`0` failed, `0` skipped).
+- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`219 passed`** in `29.85s` (`0` failed, `0` skipped).
 
 ---
 
@@ -23,8 +23,8 @@
 5. **Fase 6.2 (Predisposizione ambiente Golden isolato — senza dati reali):**
    - Stack Docker autonomo `dossierlex-golden` ([docker-compose.golden.yml](file:///home/giuseppe/PraticaDebitiAI/docker-compose.golden.yml)): `db_golden` (PG 17), `redis_golden`, `backend_golden`, `worker_golden` su rete `golden_internal` (`internal: true`) + gateway a rotte fisse [tcp_forwarder.py](file:///home/giuseppe/PraticaDebitiAI/infra/golden/tcp_forwarder.py) esposto solo su `127.0.0.1:8012` e verso LM Studio locale.
    - Guardia Local-First estesa a `golden_isolated` / `db_golden` ([db.py](file:///home/giuseppe/PraticaDebitiAI/backend/app/db.py#L6-L46)) e testata ([test_security_cutover_guards.py](file:///home/giuseppe/PraticaDebitiAI/backend/tests/test_security_cutover_guards.py#L187-L241)).
-   - Schema Golden Reference ([golden_reference.schema.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference.schema.json)), template ([golden_reference_template.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference_template.json)), istruzioni Studio ([ISTRUZIONI_COMPILAZIONE_GOLDEN_REFERENCE.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/ISTRUZIONI_COMPILAZIONE_GOLDEN_REFERENCE.md)) e valutatore rigoroso read-only ([golden_case_evaluator.py](file:///home/giuseppe/PraticaDebitiAI/backend/scripts/golden_case_evaluator.py) + [test_golden_case_evaluator.py](file:///home/giuseppe/PraticaDebitiAI/backend/tests/test_golden_case_evaluator.py)).
-   - Smoke test sintetico completo (`SMOKE-SYN-01`, incluse simulazioni errori `NON_SUPERATO`, test immutabilità DB e rollback integrale `down -v`) documentato in [REPORT_PREDISPOSIZIONE_AMBIENTE_GOLDEN.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/REPORT_PREDISPOSIZIONE_AMBIENTE_GOLDEN.md).
+   - Schema Golden Reference ([golden_reference.schema.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference.schema.json)), template ([golden_reference_template.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference_template.json)), istruzioni Studio ([ISTRUZIONI_COMPILAZIONE_GOLDEN_REFERENCE.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/ISTRUZIONI_COMPILAZIONE_GOLDEN_REFERENCE.md)) e valutatore rigoroso read-only post-audit ([golden_case_evaluator.py](file:///home/giuseppe/PraticaDebitiAI/backend/scripts/golden_case_evaluator.py) + [test_golden_case_evaluator.py](file:///home/giuseppe/PraticaDebitiAI/backend/tests/test_golden_case_evaluator.py)) con matching 1-a-1 creditori, controllo su tutte le 14 regole CCII, esecuzione Qwen obbligatoria e cross-check reale dei PDF via `pdfplumber`.
+   - Smoke test sintetico indurito (`SMOKE-SYN-01` su 3 bilanci `2024–2026`, `v2` Qwen locale `VALIDATA`, `47` controlli `SUPERATO`, simulazioni negative `NON_SUPERATO`, test immutabilità DB e rollback integrale `down -v`) documentati in [REPORT_PREDISPOSIZIONE_AMBIENTE_GOLDEN.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/REPORT_PREDISPOSIZIONE_AMBIENTE_GOLDEN.md) e [REPORT_AUDIT_FASE6_2.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/REPORT_AUDIT_FASE6_2.md).
 
 ---
 

@@ -244,6 +244,8 @@
             ],
             "properties": {
               "creditor_canonical": { "type": "string", "minLength": 1 },
+              "creditor_tax_code": { "type": ["string", "null"] },
+              "position_ref": { "type": ["string", "null"] },
               "category": { "type": "string", "minLength": 1 },
               "debt_nature": {
                 "type": "string",
@@ -309,6 +311,22 @@
         "automatic_recommendation_must_be_null": { "type": "boolean", "const": true },
         "rules": {
           "type": "object",
+          "required": [
+            "CCII-DIM-01",
+            "CCII-ALL-01",
+            "CCII-CPQ-01",
+            "CCII-CNC-01",
+            "CCII-CNC-02",
+            "CCII-CNC-MP",
+            "CCII-CNC-PREM",
+            "CCII-CNC-TF",
+            "CCII-CS-01",
+            "CCII-ADR-01",
+            "CCII-PRO-CP",
+            "CCII-PERI-CM",
+            "CCII-PERI-CONS",
+            "CCII-PERI-LC"
+          ],
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,

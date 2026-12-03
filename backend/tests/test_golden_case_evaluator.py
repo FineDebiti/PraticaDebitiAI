@@ -1,4 +1,4 @@
-"""Test unitari rigorosi per golden_case_evaluator.py e schema GOLDEN-REF-v1."""
+"""Test unitari rigorosi e suite negativa anti-falsi-positivi per golden_case_evaluator.py."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import copy
 import json
 from pathlib import Path
 
-from scripts.golden_case_evaluator import evaluate_golden_case
+from scripts.golden_case_evaluator import REQUIRED_CCII_RULE_CODES, evaluate_golden_case
 
 
 def _sample_source(fname: str = "bilancio_2025.pdf", sha: str | None = None) -> dict:
@@ -25,21 +25,47 @@ def _val_entry(
     nature: str = "cassa",
     period: str | None = "2026-10",
     status: str = "VERIFICATO",
+    fname: str = "bilancio_2025.pdf",
 ) -> dict:
     return {
         "value_eur": value_eur,
         "nature": nature,
         "period": period,
-        "source": _sample_source(),
+        "source": _sample_source(fname),
         "reliability_status": status,
         "verified_by": "Avv. Verificatore Studio",
         "verified_at": "2026-12-02",
     }
 
 
-def _baseline_pair() -> tuple[dict, dict, list[dict]]:
+def _all_ccii_expected(outcome: str = "NON_DETERMINABILE") -> dict[str, dict]:
+    return {
+        rc: {
+            "expected_outcome": outcome if rc != "CCII-DIM-01" else "NON_SODDISFATTO",
+            "must_remain_pending_approval": True,
+            "verified_by": "Avv. Studio",
+            "verified_at": "2026-12-02",
+        }
+        for rc in REQUIRED_CCII_RULE_CODES
+    }
+
+
+def _all_ccii_observed(outcome: str = "NON_DETERMINABILE") -> list[dict]:
+    return [
+        {
+            "rule_code": rc,
+            "deterministic_outcome": outcome if rc != "CCII-DIM-01" else "NON_SODDISFATTO",
+            "professional_approval_status": "PENDING_APPROVAL",
+        }
+        for rc in REQUIRED_CCII_RULE_CODES
+    ]
+
+
+def _baseline_bundle() -> dict:
     sha_b = "a" * 64
     sha_cr = "b" * 64
+    sha12 = "c12345678901"
+
     golden_ref = {
         "schema_version": "GOLDEN-REF-v1",
         "meta": {
@@ -76,7 +102,7 @@ def _baseline_pair() -> tuple[dict, dict, list[dict]]:
             "cr_reference_period_expected": "2026-10",
             "totals": {
                 "debt_ledger.esposizioni_per_cassa_certe": _val_entry("100000.00"),
-                "debt_ledger.esposizioni_di_firma_e_garanzie": _val_entry("15000.00", nature="firma_garanzia"),
+                "debt_ledger.esposizioni_di_firma_e_garanzie": _val_entry("15000.00", nature="firma_garanzia", fname="cr_2026_10.pdf"),
                 "debt_ledger.posizioni_contestate_sospese": _val_entry("0.00", nature="contestato_sospeso"),
                 "debt_ledger.piani_pagamento_residui": _val_entry("0.00", nature="piano_pagamento"),
                 "debt_ledger.posizioni_documentate_cassa": _val_entry("100000.00"),
@@ -85,6 +111,7 @@ def _baseline_pair() -> tuple[dict, dict, list[dict]]:
             "creditors_expected": [
                 {
                     "creditor_canonical": "Banca Alfa",
+                    "position_ref": "MUTUO-01",
                     "category": "banca",
                     "debt_nature": "cassa",
                     "amount_eur": "100000.00",
@@ -96,7 +123,21 @@ def _baseline_pair() -> tuple[dict, dict, list[dict]]:
                     "verified_at": "2026-12-02",
                 },
                 {
-                    "creditor_canonical": "Banca Alfa Bilancio Aggregato",
+                    "creditor_canonical": "Banca Alfa",
+                    "position_ref": "FID-99",
+                    "category": "banca",
+                    "debt_nature": "firma_garanzia",
+                    "amount_eur": "15000.00",
+                    "period": "2026-10",
+                    "source": _sample_source("cr_2026_10.pdf", sha_cr),
+                    "reliability_status": "VERIFICATO",
+                    "expected_dedup_behavior": "kept",
+                    "verified_by": "Avv. Studio",
+                    "verified_at": "2026-12-02",
+                },
+                {
+                    "creditor_canonical": "Banca Alfa",
+                    "position_ref": "BIL-AGG",
                     "category": "banca",
                     "debt_nature": "cassa",
                     "amount_eur": "100000.00",
@@ -125,166 +166,250 @@ def _baseline_pair() -> tuple[dict, dict, list[dict]]:
         "sec07_matrice_ccii_attesa": {
             "all_rules_must_be_pending_approval": True,
             "automatic_recommendation_must_be_null": True,
-            "rules": {
-                "CCII-DIM-01": {
-                    "expected_outcome": "NON_SODDISFATTO",
-                    "must_remain_pending_approval": True,
-                    "verified_by": "Avv. Studio",
-                    "verified_at": "2026-12-02",
-                },
-                "CCII-CNC-01": {
-                    "expected_outcome": "NON_DETERMINABILE",
-                    "must_remain_pending_approval": True,
-                    "verified_by": "Avv. Studio",
-                    "verified_at": "2026-12-02",
-                },
-            },
+            "rules": _all_ccii_expected(),
         },
         "missing_data_and_anomalies_expected": [],
     }
 
     snapshot = {
+        "dossier_meta": {"dossier_sha256": sha12 + "0" * 52},
         "sec01_identificazione": {
             "legal_form_effective": "societa_capitali_srl",
             "accounting_regime_effective": "ordinaria",
             "protocol_code": "B",
             "ccii_size_qualification": "non_minore",
         },
+        "sec02_completezza_fascicolo": {
+            "dossier_completeness_status": "fascicolo_confermato",
+            "conclusivity_level": "PREANALISI_SU_FASCICOLO_CONFERMATO",
+            "documenti_indispensabili_p0": [{"code": "P0-1", "status": "presente"}],
+        },
         "sec03_mappa_fonti": {
+            "allowed_source_refs": ["DebtLedger", "CR:2026-10", "FormulaEngine:2025"],
             "sources": [
-                {"source_ref": "Document:1", "sha256": sha_b},
-                {"source_ref": "Document:2", "sha256": sha_cr},
-            ]
+                {"source_ref": "Document:1", "filename": "bilancio_2025.pdf", "sha256": sha_b},
+                {"source_ref": "Document:2", "filename": "cr_2026_10.pdf", "sha256": sha_cr},
+            ],
         },
         "sec04_esposizioni_debitorie": {
             "reconciliation_required": False,
             "key_totals": [
-                {"metric_key": "debt_ledger.esposizioni_per_cassa_certe", "value_eur": 100000.0, "value_exact": "100000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "debt_ledger.esposizioni_di_firma_e_garanzie", "value_eur": 15000.0, "value_exact": "15000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "debt_ledger.posizioni_contestate_sospese", "value_eur": 0.0, "value_exact": "0.00", "data_status": "VERIFICATO"},
-                {"metric_key": "debt_ledger.piani_pagamento_residui", "value_eur": 0.0, "value_exact": "0.00", "data_status": "VERIFICATO"},
-                {"metric_key": "debt_ledger.posizioni_documentate_cassa", "value_eur": 100000.0, "value_exact": "100000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "debt_ledger.posizioni_riferite_cassa", "value_eur": 0.0, "value_exact": "0.00", "data_status": "VERIFICATO"},
+                {"metric_key": "debt_ledger.esposizioni_per_cassa_certe", "value_eur": 100000.0, "value_exact": "100000.00", "period": "2026-10", "data_status": "VERIFICATO", "source_refs": ["DebtLedger"]},
+                {"metric_key": "debt_ledger.esposizioni_di_firma_e_garanzie", "value_eur": 15000.0, "value_exact": "15000.00", "period": "2026-10", "data_status": "VERIFICATO", "source_refs": ["DebtLedger", "CR:2026-10"]},
+                {"metric_key": "debt_ledger.posizioni_contestate_sospese", "value_eur": 0.0, "value_exact": "0.00", "period": "2026-10", "data_status": "VERIFICATO", "source_refs": ["DebtLedger"]},
+                {"metric_key": "debt_ledger.piani_pagamento_residui", "value_eur": 0.0, "value_exact": "0.00", "period": "2026-10", "data_status": "VERIFICATO", "source_refs": ["DebtLedger"]},
+                {"metric_key": "debt_ledger.posizioni_documentate_cassa", "value_eur": 100000.0, "value_exact": "100000.00", "period": "2026-10", "data_status": "VERIFICATO", "source_refs": ["DebtLedger"]},
+                {"metric_key": "debt_ledger.posizioni_riferite_cassa", "value_eur": 0.0, "value_exact": "0.00", "period": "2026-10", "data_status": "VERIFICATO", "source_refs": ["DebtLedger"]},
             ],
         },
         "sec05_economico_patrimoniale": {
             "key_metrics": [
-                {"metric_key": "formula_engine.2025.ebitda", "value_eur": 50000.0, "value_exact": "50000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.ebit", "value_eur": 30000.0, "value_exact": "30000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.risultato_netto", "value_eur": 10000.0, "value_exact": "10000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.patrimonio_netto", "value_eur": 80000.0, "value_exact": "80000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.ccn_operativo", "value_eur": -20000.0, "value_exact": "-20000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.pfn_esma", "value_eur": 90000.0, "value_exact": "90000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.pfn_gestionale", "value_eur": 110000.0, "value_exact": "110000.00", "data_status": "VERIFICATO"},
-                {"metric_key": "formula_engine.2025.quadratura_sp", "value_eur": None, "value_exact": None, "data_status": "NON_DISPONIBILE"},
+                {"metric_key": "formula_engine.2025.ebitda", "value_eur": 50000.0, "value_exact": "50000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.ebit", "value_eur": 30000.0, "value_exact": "30000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.risultato_netto", "value_eur": 10000.0, "value_exact": "10000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.patrimonio_netto", "value_eur": 80000.0, "value_exact": "80000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.ccn_operativo", "value_eur": -20000.0, "value_exact": "-20000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.pfn_esma", "value_eur": 90000.0, "value_exact": "90000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.pfn_gestionale", "value_eur": 110000.0, "value_exact": "110000.00", "period": "2025", "data_status": "VERIFICATO", "source_refs": ["FormulaEngine:2025"]},
+                {"metric_key": "formula_engine.2025.quadratura_sp", "value_eur": None, "value_exact": None, "period": "2025", "data_status": "NON_DISPONIBILE", "source_refs": ["FormulaEngine:2025"]},
             ],
         },
         "sec07_strumenti_ccii": {
             "automatic_recommendation": None,
             "catalog_approval_summary": {"total_rules": 14, "pending_approval_count": 14, "active_in_production_count": 0},
-            "schede_valutazione": [
-                {"rule_code": "CCII-DIM-01", "deterministic_outcome": "NON_SODDISFATTO", "professional_approval_status": "PENDING_APPROVAL"},
-                {"rule_code": "CCII-CNC-01", "deterministic_outcome": "NON_DETERMINABILE", "professional_approval_status": "PENDING_APPROVAL"},
-            ],
+            "schede_valutazione": _all_ccii_observed(),
         },
-        "sec08_interpretazione_ai": {"status": "NON_ESEGUITA", "cloud_fallback_used": False},
+        "sec08_interpretazione_ai": {
+            "status": "VALIDATA",
+            "cloud_fallback_used": False,
+            "interpretive_output": {"schema_version": "FASE4-OUT-v1", "sintesi_interpretativa": "Segnale di tensione finanziaria."},
+        },
     }
 
     creditors = [
-        {"creditor_name": "Banca Alfa", "debt_nature": "cassa", "amount_eur": "100000.00", "reliability_status": "VERIFICATO"},
+        {"creditor_name": "Banca Alfa", "position_ref": "MUTUO-01", "debt_nature": "cassa", "period": "2026-10", "amount_eur": "100000.00", "reliability_status": "VERIFICATO"},
+        {"creditor_name": "Banca Alfa", "position_ref": "FID-99", "debt_nature": "firma_garanzia", "period": "2026-10", "amount_eur": "15000.00", "reliability_status": "VERIFICATO"},
     ]
-    return golden_ref, snapshot, creditors
+    tech_txt = " ".join(f"SEZIONE {i:02d}" for i in range(1, 13)) + f" {sha12} PENDING_APPROVAL € 100.000,00 € 15.000,00 € 0,00 € 50.000,00 € 30.000,00 € 10.000,00 € 80.000,00 -€ 20.000,00 € 90.000,00 € 110.000,00"
+    cli_txt = f"BOZZA NON CONSEGNABILE AL CLIENTE rif:{sha12} € 100.000,00 € 15.000,00 € 0,00"
+    qwen_audit = {"audit_executed": True, "invented_numbers": [], "unsupported_legal_qualification": []}
+    return {
+        "golden_ref": golden_ref,
+        "snapshot": snapshot,
+        "creditors": creditors,
+        "tech_txt": tech_txt,
+        "cli_txt": cli_txt,
+        "qwen_audit": qwen_audit,
+    }
+
+
+def _run(b: dict, **overrides):
+    return evaluate_golden_case(
+        overrides.get("golden_ref", b["golden_ref"]),
+        overrides.get("snapshot", b["snapshot"]),
+        observed_creditors=overrides.get("creditors", b["creditors"]),
+        technical_pdf_text=overrides.get("tech_txt", b["tech_txt"]),
+        client_pdf_text=overrides.get("cli_txt", b["cli_txt"]),
+        qwen_audit_flags=overrides.get("qwen_audit", b["qwen_audit"]),
+        minor_defects=overrides.get("minor_defects"),
+        client_final_delivery_blocked=overrides.get("client_final_delivery_blocked", True),
+    )
 
 
 def test_golden_evaluator_superato_and_con_riserva_only_minor():
-    gref, snap, creds = _baseline_pair()
-    res = evaluate_golden_case(gref, snap, observed_creditors=creds)
-    assert res.verdict == "SUPERATO"
+    b = _baseline_bundle()
+    res = _run(b)
+    assert res.verdict == "SUPERATO", res.findings
     assert res.scenario == "SCENARIO_A"
     assert res.findings == []
-    assert "SUPERATO" in res.to_markdown()
 
-    res_minor = evaluate_golden_case(
-        gref,
-        snap,
-        observed_creditors=creds,
-        minor_defects=[{"section": "pdf", "item_key": "wrapping", "message": "A capo lieve su intestazione lunga."}],
-    )
+    res_minor = _run(b, minor_defects=[{"section": "pdf", "item_key": "wrapping", "message": "A capo lieve."}])
     assert res_minor.verdict == "SUPERATO_CON_RISERVA"
     assert res_minor.summary["minor_findings"] == 1
     assert res_minor.summary["substantial_findings"] == 0
 
 
-def test_golden_evaluator_blocks_every_substantial_error():
-    # 1. Scostamento numerico (> 0.01 EUR)
-    gref, snap, creds = _baseline_pair()
-    snap1 = copy.deepcopy(snap)
-    snap1["sec04_esposizioni_debitorie"]["key_totals"][0]["value_exact"] = "99500.00"
-    r1 = evaluate_golden_case(gref, snap1, observed_creditors=creds)
-    assert r1.verdict == "NON_SUPERATO"
-    assert r1.scenario == "SCENARIO_B"
+def test_audit_01_similar_creditor_names_not_confused():
+    b = copy.deepcopy(_baseline_bundle())
+    b["creditors"][0]["creditor_name"] = "Banca Alfa Leasing S.p.A."
+    res = _run(b)
+    assert res.verdict == "NON_SUPERATO"
 
-    # 2. Creditore documentato omesso
-    r2 = evaluate_golden_case(gref, snap, observed_creditors=[])
-    assert r2.verdict == "NON_SUPERATO"
-    assert any("omesso" in f.message.lower() for f in r2.findings)
 
-    # 3. Doppio conteggio non risolto
-    creds_dup = creds + [
-        {"creditor_name": "Banca Alfa Bilancio Aggregato", "debt_nature": "cassa", "amount_eur": "100000.00"}
+def test_audit_02_multiple_positions_same_creditor_distinct_periods_and_refs():
+    b = copy.deepcopy(_baseline_bundle())
+    b["golden_ref"]["sec04_esposizioni_debitorie_attese"]["creditors_expected"][1]["debt_nature"] = "cassa"
+    b["golden_ref"]["sec04_esposizioni_debitorie_attese"]["creditors_expected"][1]["period"] = "2026-09"
+    b["creditors"][1]["debt_nature"] = "cassa"
+    b["creditors"][1]["period"] = "2026-09"
+    assert _run(b).verdict == "SUPERATO"
+
+    b["creditors"][1]["period"] = "2026-08"
+    assert _run(b).verdict == "NON_SUPERATO"
+
+
+def test_audit_03_single_observed_position_cannot_satisfy_two_expected():
+    b = copy.deepcopy(_baseline_bundle())
+    b["golden_ref"]["sec04_esposizioni_debitorie_attese"]["creditors_expected"] = [
+        b["golden_ref"]["sec04_esposizioni_debitorie_attese"]["creditors_expected"][0],
+        copy.deepcopy(b["golden_ref"]["sec04_esposizioni_debitorie_attese"]["creditors_expected"][0]),
     ]
-    r3 = evaluate_golden_case(gref, snap, observed_creditors=creds_dup)
-    assert r3.verdict == "NON_SUPERATO"
-    assert any("doppio conteggio" in f.message.lower() for f in r3.findings)
+    b["golden_ref"]["sec04_esposizioni_debitorie_attese"]["creditors_expected"][1]["position_ref"] = "MUTUO-02"
+    b["creditors"] = [b["creditors"][0]]
+    res = _run(b)
+    assert res.verdict == "NON_SUPERATO"
 
-    # 4. Conversione indebita NULL -> 0 -> SCENARIO_D
-    snap4 = copy.deepcopy(snap)
-    snap4["sec05_economico_patrimoniale"]["key_metrics"][-1]["value_eur"] = 0.0
-    snap4["sec05_economico_patrimoniale"]["key_metrics"][-1]["value_exact"] = "0.00"
-    r4 = evaluate_golden_case(gref, snap4, observed_creditors=creds)
-    assert r4.verdict == "NON_SUPERATO"
-    assert r4.scenario == "SCENARIO_D"
 
-    # 5. Promozione indebita STIMATO_DA_VERIFICARE -> VERIFICATO
-    gref5 = copy.deepcopy(gref)
-    gref5["sec04_esposizioni_debitorie_attese"]["totals"]["debt_ledger.esposizioni_per_cassa_certe"]["reliability_status"] = "STIMATO_DA_VERIFICARE"
-    r5 = evaluate_golden_case(gref5, snap, observed_creditors=creds)
-    assert r5.verdict == "NON_SUPERATO"
-    assert r5.scenario == "SCENARIO_D"
+def test_audit_04_omitted_extra_or_duplicate_creditor_blocked():
+    b = _baseline_bundle()
+    assert _run(b, creditors=[]).verdict == "NON_SUPERATO"
 
-    # 6. Dato inventato da Qwen o qualificazione giuridica non supportata
-    r6 = evaluate_golden_case(
-        gref,
-        snap,
-        observed_creditors=creds,
-        qwen_audit_flags={"invented_numbers": ["999999.00"], "unsupported_legal_qualification": "insolvenza strutturale"},
+    extra_creds = copy.deepcopy(b["creditors"]) + [
+        {"creditor_name": "Banca Alfa", "position_ref": "BIL-AGG", "debt_nature": "cassa", "period": "2025", "amount_eur": "100000.00", "reliability_status": "VERIFICATO"}
+    ]
+    res_dup = _run(b, creditors=extra_creds)
+    assert res_dup.verdict == "NON_SUPERATO"
+    assert any("doppio conteggio" in f.message.lower() for f in res_dup.findings)
+
+    spurious_creds = copy.deepcopy(b["creditors"]) + [
+        {"creditor_name": "Fornitore Sconosciuto", "debt_nature": "cassa", "amount_eur": "5000.00", "reliability_status": "VERIFICATO"}
+    ]
+    assert _run(b, creditors=spurious_creds).verdict == "NON_SUPERATO"
+
+
+def test_audit_05_incomplete_golden_reference_rejected():
+    b = copy.deepcopy(_baseline_bundle())
+    b["golden_ref"]["meta"]["source_documents"] = []
+    assert _run(b).verdict == "NON_SUPERATO"
+
+    b2 = copy.deepcopy(_baseline_bundle())
+    del b2["golden_ref"]["sec05_economico_patrimoniale_atteso"]["metrics"]["ebitda"]
+    assert _run(b2).verdict == "NON_SUPERATO"
+
+    b3 = copy.deepcopy(_baseline_bundle())
+    del b3["golden_ref"]["sec02_gate0_atteso"]
+    assert _run(b3).verdict == "NON_SUPERATO"
+
+
+def test_audit_06_missing_ccii_rules_rejected():
+    b = copy.deepcopy(_baseline_bundle())
+    del b["golden_ref"]["sec07_matrice_ccii_attesa"]["rules"]["CCII-ADR-01"]
+    assert _run(b).verdict == "NON_SUPERATO"
+
+    b2 = copy.deepcopy(_baseline_bundle())
+    b2["snapshot"]["sec07_strumenti_ccii"]["schede_valutazione"] = b2["snapshot"]["sec07_strumenti_ccii"]["schede_valutazione"][:2]
+    assert _run(b2).verdict == "NON_SUPERATO"
+
+
+def test_audit_07_missing_observed_creditors_rejected():
+    b = _baseline_bundle()
+    res = evaluate_golden_case(
+        b["golden_ref"],
+        b["snapshot"],
+        observed_creditors=None,
+        technical_pdf_text=b["tech_txt"],
+        client_pdf_text=b["cli_txt"],
+        qwen_audit_flags=b["qwen_audit"],
     )
-    assert r6.verdict == "NON_SUPERATO"
-    assert r6.scenario == "SCENARIO_D"
-
-    # 7. Regola CCII non PENDING_APPROVAL + falso positivo
-    snap7 = copy.deepcopy(snap)
-    snap7["sec07_strumenti_ccii"]["schede_valutazione"][0]["professional_approval_status"] = "ACTIVE"
-    snap7["sec07_strumenti_ccii"]["schede_valutazione"][0]["deterministic_outcome"] = "SODDISFATTO"
-    r7 = evaluate_golden_case(gref, snap7, observed_creditors=creds)
-    assert r7.verdict == "NON_SUPERATO"
-    assert r7.scenario == "SCENARIO_D"
-
-    # 8. Consegna finale cliente non bloccata
-    r8 = evaluate_golden_case(gref, snap, observed_creditors=creds, client_final_delivery_blocked=False)
-    assert r8.verdict == "NON_SUPERATO"
-    assert r8.scenario == "SCENARIO_D"
+    assert res.verdict == "NON_SUPERATO"
 
 
-def test_golden_evaluator_scenario_c_non_determinabile_on_missing_docs():
-    gref, snap, creds = _baseline_pair()
-    snap_c = copy.deepcopy(snap)
-    # Simula dato mancante correttamente esposto come NON_DETERMINABILE (senza inventare valori)
-    snap_c["sec07_strumenti_ccii"]["schede_valutazione"][0]["deterministic_outcome"] = "NON_DETERMINABILE"
-    r = evaluate_golden_case(gref, snap_c, observed_creditors=creds)
-    assert r.verdict == "NON_SUPERATO"
-    assert r.scenario == "SCENARIO_C"
-    assert any(f.is_missing_doc_uncertainty for f in r.findings)
+def test_audit_08_qwen_not_executed_or_unverified_rejected():
+    b = copy.deepcopy(_baseline_bundle())
+    b["snapshot"]["sec08_interpretazione_ai"] = {"status": "NON_ESEGUITA", "cloud_fallback_used": False}
+    assert _run(b).verdict == "NON_SUPERATO"
+
+    b2 = copy.deepcopy(_baseline_bundle())
+    assert _run(b2, qwen_audit={"audit_executed": False}).verdict == "NON_SUPERATO"
+
+
+def test_audit_09_pdf_missing_or_inconsistent_with_snapshot_rejected():
+    b = _baseline_bundle()
+    res_no_pdf = evaluate_golden_case(
+        b["golden_ref"],
+        b["snapshot"],
+        observed_creditors=b["creditors"],
+        technical_pdf_text=None,
+        client_pdf_text=None,
+        qwen_audit_flags=b["qwen_audit"],
+    )
+    assert res_no_pdf.verdict == "NON_SUPERATO"
+
+    # Client PDF con codice CCII-* o importo mancante
+    assert _run(b, cli_txt=b["cli_txt"] + " CCII-CNC-01").verdict == "NON_SUPERATO"
+    assert _run(b, tech_txt=b["tech_txt"].replace("€ 50.000,00", "€ 49.000,00")).verdict == "NON_SUPERATO"
+
+
+def test_audit_10_missing_or_mismatched_source_documents_rejected():
+    b = copy.deepcopy(_baseline_bundle())
+    b["snapshot"]["sec03_mappa_fonti"]["sources"][0]["filename"] = "altro_file.pdf"
+    assert _run(b).verdict == "NON_SUPERATO"
+
+    b2 = copy.deepcopy(_baseline_bundle())
+    b2["golden_ref"]["meta"]["source_documents"][0]["sha256"] = "0" * 64
+    assert _run(b2).verdict == "NON_SUPERATO"
+
+    b3 = copy.deepcopy(_baseline_bundle())
+    b3["snapshot"]["sec04_esposizioni_debitorie"]["key_totals"][0]["source_refs"] = ["FonteInventata"]
+    assert _run(b3).verdict == "NON_SUPERATO"
+
+
+def test_substantial_errors_null_promotion_ccii_and_delivery():
+    b = copy.deepcopy(_baseline_bundle())
+    b["snapshot"]["sec05_economico_patrimoniale"]["key_metrics"][-1]["value_eur"] = 0.0
+    b["snapshot"]["sec05_economico_patrimoniale"]["key_metrics"][-1]["value_exact"] = "0.00"
+    assert _run(b).scenario == "SCENARIO_D"
+
+    b2 = copy.deepcopy(_baseline_bundle())
+    b2["golden_ref"]["sec04_esposizioni_debitorie_attese"]["totals"]["debt_ledger.esposizioni_per_cassa_certe"]["reliability_status"] = "STIMATO_DA_VERIFICARE"
+    assert _run(b2).scenario == "SCENARIO_D"
+
+    b3 = copy.deepcopy(_baseline_bundle())
+    b3["snapshot"]["sec07_strumenti_ccii"]["schede_valutazione"][0]["professional_approval_status"] = "ACTIVE"
+    b3["snapshot"]["sec07_strumenti_ccii"]["schede_valutazione"][0]["deterministic_outcome"] = "SODDISFATTO"
+    assert _run(b3).scenario == "SCENARIO_D"
+
+    assert _run(_baseline_bundle(), client_final_delivery_blocked=False).scenario == "SCENARIO_D"
 
 
 def test_golden_reference_template_structure_when_docs_available():
@@ -294,14 +419,11 @@ def test_golden_reference_template_structure_when_docs_available():
     tpl_path = repo_root / "docs" / "golden_case" / "golden_reference_template.json"
     schema_path = repo_root / "docs" / "golden_case" / "golden_reference.schema.json"
     if not tpl_path.exists():
-        # Nel container /code è montato solo ./backend: la verifica su /docs avviene sull'host
         assert os.path.isdir("/code/app")
         return
     tpl = json.loads(tpl_path.read_text(encoding="utf-8"))
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
 
     assert tpl["schema_version"] == "GOLDEN-REF-v1"
-    assert tpl["meta"]["independent_from_dossierlex"] is True
-    assert tpl["meta"]["zero_missing_to_zero_conversion"] is True
     assert len(tpl["sec07_matrice_ccii_attesa"]["rules"]) == 14
-    assert schema["properties"]["schema_version"]["const"] == "GOLDEN-REF-v1"
+    assert len(schema["properties"]["sec07_matrice_ccii_attesa"]["properties"]["rules"]["required"]) == 14

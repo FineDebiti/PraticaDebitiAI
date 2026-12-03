@@ -148,6 +148,8 @@
     "creditors_expected": [
       {
         "creditor_canonical": "<Nome Creditore>",
+        "creditor_tax_code": null,
+        "position_ref": "<es. Mutuo n. 123 o Cartella CRT-01>",
         "category": "banca",
         "debt_nature": "cassa",
         "amount_eur": null,
