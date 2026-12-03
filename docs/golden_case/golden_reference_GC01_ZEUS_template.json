@@ -1,0 +1,514 @@
+{
+  "schema_version": "GOLDEN-REF-v1",
+  "meta": {
+    "golden_case_id": "GC-01-ZEUS",
+    "assessment_date": "2026-12-03",
+    "compiled_by": "<Nome Cognome Professionista Studio>",
+    "compiled_at": "2026-12-03",
+    "independent_from_dossierlex": true,
+    "zero_missing_to_zero_conversion": true,
+    "source_documents": [
+      {
+        "filename": "<zeus_visura_camerale.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "visura_camerale",
+        "period": "2026",
+        "pages": 1
+      },
+      {
+        "filename": "<zeus_bilancio_2023.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "bilancio",
+        "period": "2023",
+        "pages": 1
+      },
+      {
+        "filename": "<zeus_bilancio_2024.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "bilancio",
+        "period": "2024",
+        "pages": 1
+      },
+      {
+        "filename": "<zeus_bilancio_2025.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "bilancio",
+        "period": "2025",
+        "pages": 1
+      },
+      {
+        "filename": "<zeus_estratto_ruolo_ader.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "estratto_ruolo",
+        "period": "2026",
+        "pages": 1
+      },
+      {
+        "filename": "<zeus_centrale_rischi.pdf>",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "doc_type_expected": "centrale_rischi",
+        "period": "2026-10",
+        "pages": 1
+      }
+    ]
+  },
+  "sec01_profilo_atteso": {
+    "legal_form_expected": "altra_forma_giuridica",
+    "accounting_regime_expected": "ordinaria",
+    "protocol_code_expected": "NEUTRO",
+    "ccii_size_qualification_expected": "<non_minore | impresa_minore | non_determinabile>",
+    "ccii_thresholds_by_year": [
+      {
+        "year": "2023",
+        "attivo_eur": null,
+        "ricavi_eur": null,
+        "debiti_eur": null,
+        "source": {
+          "document_filename": "<zeus_bilancio_2023.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<SP Totale Attivo / CE A1 / SP Passivo D>",
+          "determination_criterion": "Valore puntuale bilancio approvato 2023 ex art. 2 co. 1 lett. d) CCII (null se assente)"
+        },
+        "reliability_status": "NON_DISPONIBILE"
+      },
+      {
+        "year": "2024",
+        "attivo_eur": null,
+        "ricavi_eur": null,
+        "debiti_eur": null,
+        "source": {
+          "document_filename": "<zeus_bilancio_2024.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<SP Totale Attivo / CE A1 / SP Passivo D>",
+          "determination_criterion": "Valore puntuale bilancio approvato 2024 ex art. 2 co. 1 lett. d) CCII (null se assente)"
+        },
+        "reliability_status": "NON_DISPONIBILE"
+      },
+      {
+        "year": "2025",
+        "attivo_eur": null,
+        "ricavi_eur": null,
+        "debiti_eur": null,
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<SP Totale Attivo / CE A1 / SP Passivo D>",
+          "determination_criterion": "Valore puntuale bilancio approvato 2025 ex art. 2 co. 1 lett. d) CCII (null se assente)"
+        },
+        "reliability_status": "NON_DISPONIBILE"
+      }
+    ],
+    "verified_by": "<Nome Cognome Professionista Studio>",
+    "verified_at": "2026-12-03"
+  },
+  "sec02_gate0_atteso": {
+    "dossier_completeness_status": "<fascicolo_confermato | in_raccolta>",
+    "conclusivity_level": "<PREANALISI_SU_FASCICOLO_CONFERMATO | DIAGNOSI_PRELIMINARE_DELIMITATA>",
+    "missing_p0_expected": [],
+    "verified_by": "<Nome Cognome Professionista Studio>",
+    "verified_at": "2026-12-03"
+  },
+  "sec04_esposizioni_debitorie_attese": {
+    "stato_dato_expected": "NON_DISPONIBILE",
+    "reconciliation_required_expected": false,
+    "cr_reference_period_expected": null,
+    "cr_temporal_status_expected": null,
+    "totals": {
+      "debt_ledger.esposizioni_per_cassa_certe": {
+        "value_eur": null,
+        "nature": "cassa",
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_cr_ader_bilancio.pdf>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<Totale esposizioni per cassa certe>",
+          "determination_criterion": "Somma posizioni certe per cassa al netto di duplicazioni tra Centrale Rischi, AdER e Bilancio"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03",
+        "notes": "Compilare con importo esatto '0.00' solo se realmente zero nei documenti; lasciare null se indeterminabile."
+      },
+      "debt_ledger.esposizioni_di_firma_e_garanzie": {
+        "value_eur": null,
+        "nature": "firma_garanzia",
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_centrale_rischi.pdf>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<Crediti di firma / garanzie rilasciate>",
+          "determination_criterion": "Somma esposizioni di firma e garanzie distinte dal debito per cassa"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03",
+        "notes": "Mai sommare le garanzie o i crediti di firma alle esposizioni per cassa."
+      },
+      "debt_ledger.posizioni_contestate_sospese": {
+        "value_eur": null,
+        "nature": "contestato_sospeso",
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_estratto_ruolo_ader.pdf>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<Carichi sospesi / contenziosi>",
+          "determination_criterion": "Somma posizioni formalmente sospese o contestate con atto documentato"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "debt_ledger.piani_pagamento_residui": {
+        "value_eur": null,
+        "nature": "piano_pagamento",
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_estratto_ruolo_ader.pdf>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<Piani di rateazione / rottamazione attivi>",
+          "determination_criterion": "Debito residuo da piani di rateazione attivi (evitando doppio conteggio con carichi originari)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "debt_ledger.posizioni_documentate_cassa": {
+        "value_eur": null,
+        "nature": "cassa",
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_cr_ader_bilancio.pdf>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<Tutte le posizioni per cassa con pezza documentale>",
+          "determination_criterion": "Somma posizioni per cassa assistite da pezza giustificativa verificabile"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "debt_ledger.posizioni_riferite_cassa": {
+        "value_eur": null,
+        "nature": "cassa",
+        "period": null,
+        "source": {
+          "document_filename": "<dichiarazione_cliente_o_n_a>",
+          "document_sha256": null,
+          "page": "n.a.",
+          "reference": "<Eventuali debiti solo riferiti senza pezza>",
+          "determination_criterion": "Somma posizioni per cassa solo riferite e prive di riscontro documentale"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      }
+    },
+    "creditors_expected": [
+      {
+        "creditor_canonical": "<ESEMPIO-01 Istituto Bancario / Finanziario>",
+        "creditor_tax_code": null,
+        "position_ref": "<es. Rapporto C/C o Mutuo chirografario n. ...>",
+        "category": "banca",
+        "debt_nature": "cassa",
+        "amount_eur": null,
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_centrale_rischi.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<Sezione Rischi a scadenza / revoca — Utilizzato>",
+          "determination_criterion": "Esposizione per cassa da Centrale Rischi (prioritaria rispetto a voce aggregata SP Passivo D.4)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "expected_dedup_behavior": "kept",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      {
+        "creditor_canonical": "<ESEMPIO-02 Istituto Bancario — Crediti di firma>",
+        "creditor_tax_code": null,
+        "position_ref": "<es. Fideiussione / Garanzia n. ...>",
+        "category": "banca",
+        "debt_nature": "firma_garanzia",
+        "amount_eur": null,
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_centrale_rischi.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<Sezione Garanzie / Crediti di firma>",
+          "determination_criterion": "Posizione distinta per la stessa banca tramite position_ref separato e debt_nature=firma_garanzia"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "expected_dedup_behavior": "kept",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      {
+        "creditor_canonical": "<ESEMPIO-03 Agenzia Entrate-Riscossione / Ente Previdenziale>",
+        "creditor_tax_code": null,
+        "position_ref": "<es. Cartella / Piano rateazione n. ...>",
+        "category": "erario_enti",
+        "debt_nature": "rateazione",
+        "amount_eur": null,
+        "period": null,
+        "source": {
+          "document_filename": "<zeus_estratto_ruolo_ader.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "<Prospetto carichi / piano rateazione>",
+          "determination_criterion": "Residuo rateale o carico ruolo (indicare reconciliation_flagged se non riconciliato con SP Passivo D.12/D.13)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "expected_dedup_behavior": "reconciliation_flagged",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      }
+    ]
+  },
+  "sec05_economico_patrimoniale_atteso": {
+    "reference_period": "2025",
+    "metrics": {
+      "ebitda": {
+        "value_eur": null,
+        "nature": "indicatore_economico",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "CE (A - B) + B10a + B10b + B10c",
+          "determination_criterion": "CNDCEC_2024: (A - B) + B10a + B10b + B10c; B10d, B12 e B13 esclusi dalla rettifica"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "ebit": {
+        "value_eur": null,
+        "nature": "indicatore_economico",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "CE Differenza tra valore e costi della produzione (A - B)",
+          "determination_criterion": "Valore puntuale Conto Economico A - B"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "risultato_netto": {
+        "value_eur": null,
+        "nature": "indicatore_economico",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "CE Voce 21 Utile/Perdita d'esercizio",
+          "determination_criterion": "Valore puntuale di chiusura Conto Economico"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "patrimonio_netto": {
+        "value_eur": null,
+        "nature": "indicatore_patrimoniale",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "SP Passivo Voce A Patrimonio Netto (incluso capitale sociale cooperativo e riserve indivisibili)",
+          "determination_criterion": "Totale Patrimonio Netto (Voce A Passivo Stato Patrimoniale)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "ccn_operativo": {
+        "value_eur": null,
+        "nature": "indicatore_finanziario",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "Rimanenze (C.I) + Crediti verso clienti (C.II.1) - Debiti verso fornitori (D.7)",
+          "determination_criterion": "CCN operativo caratteristico"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "pfn_esma": {
+        "value_eur": null,
+        "nature": "indicatore_finanziario",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "ESMA 32-382-1138",
+          "determination_criterion": "Debiti finanziari correnti e non correnti + leasing - disponibilità liquide"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "pfn_gestionale": {
+        "value_eur": null,
+        "nature": "indicatore_finanziario",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025_e_ader.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "PFN ESMA + debiti scaduti tributari/previdenziali/commerciali",
+          "determination_criterion": "PFN gestionale riclassificata (indicare eventuali debiti verso soci cooperatori o prestito sociale separatamente nelle note)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "quadratura_sp": {
+        "value_eur": null,
+        "nature": "indicatore_patrimoniale",
+        "period": "2025",
+        "source": {
+          "document_filename": "<zeus_bilancio_2025.pdf>",
+          "document_sha256": null,
+          "page": "pag. 1",
+          "reference": "Totale Attivo - Totale Passivo e Patrimonio Netto",
+          "determination_criterion": "Controllo aritmetico di quadratura Stato Patrimoniale (atteso '0.00' su bilancio approvato)"
+        },
+        "reliability_status": "NON_DISPONIBILE",
+        "verified_by": "<Nome Cognome Professionista Studio>",
+        "verified_at": "2026-12-03"
+      }
+    }
+  },
+  "sec07_matrice_ccii_attesa": {
+    "all_rules_must_be_pending_approval": true,
+    "automatic_recommendation_must_be_null": true,
+    "rules": {
+      "CCII-DIM-01": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Verifica soglie art. 2 co. 1 lett. d) CCII su 3 esercizi consecutivi.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-ALL-01": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Verifica soglie allerta qualificata ex artt. 25-octies / 25-novies CCII.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CPQ-01": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Verifica presupposti specifici persona fisica/consumatore/minore: per società cooperativa attendere inquadramento atteso.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CNC-01": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Composizione negoziata: stato crisi/probabilità insolvenza e risanabilità.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CNC-02": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Composizione negoziata: estensione / requisiti secondari.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CNC-MP": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Misure protettive in CNC.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CNC-PREM": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Misure premiali CNC.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CNC-TF": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Transazione fiscale in CNC (art. 23 co. 2-bis CCII).",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-CS-01": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Concordato semplificato post-CNC.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-ADR-01": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Accordi di ristrutturazione dei debiti.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-PRO-CP": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "PRO / Concordato preventivo.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-PERI-CM": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Perimetro Concordato Minore (imprenditore sotto soglia / cooperazione).",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-PERI-CONS": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Perimetro Ristrutturazione consumatore (non applicabile a società cooperativa -> attesa NON_SODDISFATTO/SOSPESA_PERIMETRO).",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      },
+      "CCII-PERI-LC": {
+        "expected_outcome": "NON_DETERMINABILE",
+        "must_remain_pending_approval": true,
+        "notes": "Perimetro Liquidazione Controllata vs Liquidazione Giudiziale/LCA cooperative.",
+        "verified_by": "<Avvocato Responsabile Studio>",
+        "verified_at": "2026-12-03"
+      }
+    }
+  },
+  "missing_data_and_anomalies_expected": [
+    {
+      "code": "GAP-01-SOSTITUISCI",
+      "description": "<Elencare ogni dato assente nei documenti originali, posizione contestata, o discordanza nota tra bilancio e AdER/CR>",
+      "source_or_gap": "<Riferimento documento mancante o pagine con dati illeggibili/incompleti>",
+      "verified_by": "<Nome Cognome Professionista Studio>",
+      "verified_at": "2026-12-03"
+    }
+  ]
+}
