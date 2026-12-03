@@ -338,18 +338,18 @@ Rispondi ESCLUSIVAMENTE con un oggetto JSON valido privo di testo prima o dopo, 
 
 def _resolve_cross_provider():
     """Seleziona il provider rispettando la guardia privacy locale (no invii cloud impliciti)."""
-    req_name = settings.llm_provider or "lmstudio"
-    if req_name in LOCAL_PROVIDERS and not getattr(settings, "allow_cloud_llm_fallback", False):
-        prov = REGISTRY.get("lmstudio")
-        return prov, False
+    req_name = (settings.llm_provider or "lmstudio").strip().lower()
+    if not getattr(settings, "allow_cloud_llm_fallback", False):
+        if req_name == "stub":
+            return None, False
+        return REGISTRY.get("lmstudio"), False
     prov = REGISTRY.get(req_name)
     if prov and prov.available():
         return prov, False
-    if getattr(settings, "allow_cloud_llm_fallback", False):
-        for fb in ("lmstudio", "gemini", "claude", "openai"):
-            p = REGISTRY.get(fb)
-            if p and p.available():
-                return p, True
+    for fb in ("lmstudio", "gemini", "claude", "openai"):
+        p = REGISTRY.get(fb)
+        if p and p.available():
+            return p, True
     return REGISTRY.get("lmstudio"), False
 
 

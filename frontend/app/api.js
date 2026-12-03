@@ -116,6 +116,14 @@ export async function uploadDoc(caseId, file, docType = "") {
   fd.append("file", file);
   if (docType) fd.append("doc_type", docType);   // upload mirato: tipo già noto
   const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/documents`, { method: "POST", body: fd });
+  if (!r.ok) {
+    let detail = `Errore durante il caricamento (${r.status}).`;
+    try {
+      const body = await r.json();
+      detail = body?.detail || body?.message || detail;
+    } catch {}
+    throw new Error(detail);
+  }
   return r.json();
 }
 

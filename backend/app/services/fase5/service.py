@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.services.auth_guard import assert_auth_enforced_for_real_data_env
 from app.models.entities import (
     Case,
     CaseUnifiedDossier,
@@ -60,6 +61,7 @@ def assert_fase5_enabled() -> None:
             status_code=403,
             detail=f"Fase 5 consentita solo in ambienti DEV/test abilitati (env corrente={settings.dossierlex_env!r}).",
         )
+    assert_auth_enforced_for_real_data_env()
 
 
 def _compute_live_source_fingerprint(db: Session, case: Case, assessment_date: str) -> str:
@@ -300,7 +302,7 @@ def generate_and_store_unified_dossier(
     db: Session,
     case_id: str,
     *,
-    assessment_date: str | date = "2026-11-30",
+    assessment_date: Optional[str | date] = None,
     include_qwen: bool = False,
     llm_caller: Optional[LlmCaller] = None,
     max_retries: int = 5,

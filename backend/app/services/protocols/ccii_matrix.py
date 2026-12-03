@@ -170,6 +170,18 @@ def parse_assessment_date(value: Any) -> date:
     raise ValueError(f"Tipo non valido per assessment_date: {type(value).__name__}")
 
 
+def resolve_assessment_date(value: Any = None) -> tuple[str, str]:
+    """Risolve la data di valutazione tracciando se è esplicita o derivata dalla data corrente.
+
+    Se `value` è None o stringa vuota, usa `date.today().isoformat()` ('current_date')
+    senza mai ricorrere a date storiche statiche. Se `value` è fornita ma invalida,
+    solleva ValueError tramite `parse_assessment_date`.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return date.today().isoformat(), "current_date"
+    return parse_assessment_date(value).isoformat(), "explicit"
+
+
 def _parse_opt_date(val: Any) -> Optional[date]:
     if val is None or val == "" or isinstance(val, bool):
         return None

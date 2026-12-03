@@ -23,7 +23,7 @@ from app.models import (
 )
 from app.services.preanalysis_report import build_preanalysis_report
 from app.services.rule_engine import get_active_rules
-from app.services.llm_providers import REGISTRY
+from app.services.llm import resolve_authorized_llm_provider
 from app.config import settings
 
 logger = logging.getLogger("dossierlex.report_regenerator")
@@ -329,7 +329,7 @@ Arricchisci le descrizioni testuali e le spiegazioni giuridico-economiche coeren
 
 RISPONDI ESCLUSIVAMENTE con il JSON valido aggiornato della sezione, senza testo di introduzione o conclusione.
 """
-    prov = REGISTRY.get(settings.llm_provider) or REGISTRY.get("lmstudio")
+    prov = resolve_authorized_llm_provider(settings.llm_provider)
     target_model = settings.lmstudio_model or "qwen/qwen3.8-27b"
 
     if prov:

@@ -470,7 +470,7 @@ class ClientSummaryView(StrictDossierModel):
 
 
 class UnifiedDossierGenerateIn(StrictDossierModel):
-    assessment_date: str = "2026-11-30"
+    assessment_date: Optional[str] = None
     include_qwen: bool = False
 
 

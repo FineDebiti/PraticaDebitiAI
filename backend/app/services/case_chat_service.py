@@ -224,19 +224,20 @@ def call_chat_llm(messages: List[Dict[str, str]]) -> str:
     except Exception as exc:
         logger.warning("LM Studio non raggiungibile o errore chiamata: %s. Tento provider secondario o fallback.", exc)
 
-    # Fallback su Gemini / OpenAI se configurati in fallback chain
-    for p_name in ["gemini", "openai", "claude"]:
-        prov = REGISTRY.get(p_name)
-        if prov and prov.available():
-            try:
-                logger.info("Fallback chat su provider=%s", p_name)
-                # Crea prompt testuale unificato per il provider
-                conv_text = "\n\n".join([f"{m['role'].upper()}: {m['content']}" for m in messages])
-                res = prov.extract(file_path=None, mime="text/plain", prompt=conv_text, model="")
-                if res.ok and res.raw_text:
-                    return _clean_llm_response(res.raw_text)
-            except Exception as e:
-                logger.warning("Errore fallback provider %s: %s", p_name, e)
+    # Fallback cloud SOLO se esplicitamente autorizzato (allow_cloud_llm_fallback=True)
+    if getattr(settings, "allow_cloud_llm_fallback", False):
+        for p_name in ["gemini", "openai", "claude"]:
+            prov = REGISTRY.get(p_name)
+            if prov and prov.available():
+                try:
+                    logger.info("Fallback chat su provider=%s", p_name)
+                    # Crea prompt testuale unificato per il provider
+                    conv_text = "\n\n".join([f"{m['role'].upper()}: {m['content']}" for m in messages])
+                    res = prov.extract(file_path=None, mime="text/plain", prompt=conv_text, model="")
+                    if res.ok and res.raw_text:
+                        return _clean_llm_response(res.raw_text)
+                except Exception as e:
+                    logger.warning("Errore fallback provider %s: %s", p_name, e)
 
     # Fallback analitico deterministico locale se tutti gli LLM sono offline
     return (

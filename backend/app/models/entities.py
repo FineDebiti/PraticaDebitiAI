@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from sqlalchemy import String, Integer, Float, ForeignKey, DateTime, Text, JSON, Boolean, UniqueConstraint, DDL, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
@@ -578,7 +578,7 @@ class CaseUnifiedDossier(Base):
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     schema_version: Mapped[str] = mapped_column(String, nullable=False, default="FASE5-DOSSIER-v1")
-    assessment_date: Mapped[str] = mapped_column(String, nullable=False, default="2026-11-30")
+    assessment_date: Mapped[str] = mapped_column(String, nullable=False, default=lambda: date.today().isoformat())
     dossier_sha256: Mapped[str] = mapped_column(String, nullable=False, index=True)
     source_state_fingerprint: Mapped[str] = mapped_column(String, nullable=False, index=True)
     qwen_status: Mapped[str] = mapped_column(String, nullable=False, default="NON_ESEGUITA")

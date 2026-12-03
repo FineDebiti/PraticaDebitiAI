@@ -6,11 +6,11 @@
 
 ## 1. Stato raggiunto
 
-- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** superati con giudizio **`GOLDEN CASE PRONTO PER IL COLLAUDO REALE`** su branch dedicato `feat/fase62-golden-case`.
+- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** su `feat/fase62-golden-case` (`d34a0e6`); **Step 0 — Igiene Tecnica P0 (A–H)** completato su branch dedicato `fix/step0-igiene-p0`.
 - **Branch canonico di integrazione:** `DossierLex_1` -> `e201bcbefacf39c5c7546b0f4e0bdc529ea72c49` (`checkpoint/fase6.1-consolidata`).
-- **Branch di sviluppo corrente:** `feat/fase62-golden-case` (checkpoint `checkpoint/fase62-audit-superato`).
+- **Branch di sviluppo corrente:** `fix/step0-igiene-p0` (da `feat/fase62-golden-case` `d34a0e62665266019ef04ad4fb712441dad2ff84`; checkpoint `checkpoint/step0-igiene-p0`).
 - **Branch di release preservato:** `master` -> `e6927a8a31d77ee63031c5a6b0c2ec3e6270d18d` (nessuna modifica).
-- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`219 passed`** in `29.85s` (`0` failed, `0` skipped).
+- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`228 passed`** in `22.33s` (`0` failed, `0` skipped — `219` test preesistenti + `9` nuovi test Step 0).
 
 ---
 
@@ -28,6 +28,14 @@
    - Kit preparatorio primo Golden Case reale candidato (`GC-01-ZEUS`, privo di dati reali): modello compilabile [golden_reference_GC01_ZEUS_template.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference_GC01_ZEUS_template.json), guida operativa in 8 passi [PROCEDURA_AVVIO_GC01_ZEUS.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/PROCEDURA_AVVIO_GC01_ZEUS.md) e cartella privata host `/home/giuseppe/dossierlex_golden_private/cases/GC-01-ZEUS/` (`originals_ro/` vuota fino ad autorizzazione).
 6. **Audit Funzionale e Roadmap di Completamento (`docs/AUDIT_FUNZIONALE_E_ROADMAP.md`):**
    - Eseguita ricognizione integrale su tutto il frontend Next.js (`frontend/app/`) e backend FastAPI (`backend/app/`) rispetto alle 20 capacità richieste e al Principio di Autonomia Metodologica; esiti e roadmap Fasi 6.2 → 7 → 8 → 9 → 10 → 11 documentati in [AUDIT_FUNZIONALE_E_ROADMAP.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_FUNZIONALE_E_ROADMAP.md).
+7. **Step 0 — Igiene Tecnica P0 (branch `fix/step0-igiene-p0`):**
+   - **(A) Blocco cloud:** `llm_fallback_chain="lmstudio"`, `resolve_authorized_llm_provider` applicata a `llm.py`, `rule_engine.py`, `report_regenerator.py`, `cross_analysis.py` e guardia `allow_cloud_llm_fallback` su `case_chat_service.py`; endpoint Openapi (`/openapi/search`, `/openapi/catalogo`, `/company/fill`) bloccati con HTTP `403` quando `enrichment_mode != 'openapi'`.
+   - **(B) Persona fisica:** corretta `fase4/composer.py` verso `NEUTRO` (`PROTOCOLLO_NEUTRO_PERSONA_FISICA_NON_SUPPORTATO`, mai Protocollo A).
+   - **(C) Tassonomia `doc_type`:** allineati in modo retrocompatibile `cartella_aer`/`centrale_rischi` con `ruoli_ader`/`cartella_esattoriale`/`cr_banca_italia` in `gate0.py` e `classifier.py`.
+   - **(D) Blocco PDF illeggibili OCR:** `pipeline_service.py` imposta `status="errore"` (`_validation_status="ocr_unreadable"`) evitando normalizzazioni silenti, e `gate0.py` elenca i nomi file in errore in `anomalie_gate0`.
+   - **(E) Data dinamica:** aggiunta `resolve_assessment_date()` in `ccii_matrix.py`; rimosse tutte le occorrenze di `"2026-11-30"` da `backend/app/` (`entities.py`, `client_card.py`, `fase4/service.py`, `fase5/{schemas,builder,service}.py`).
+   - **(F–G) Errori upload, navigazione e badge UI:** controllo `!r.ok` in `api.js`, banner errori in `DocumentsPanel.js` e `UploadBox`, fix link `/pratiche` -> `/` e ricerca topbar collegata in `PraticheHome.js`/`AppShell.js`, rimossi badge statici INPS/8/8, rimossa select priorità finta e sostituito lo score hardcoded `78/48/24` con conteggi reali indicatori in `scheda-analysis.js`, aggiornato testo Impostazioni Local-First in `AppShell.js`.
+   - **(H) Guardie RBAC fail-closed (`auth_guard.py`):** ruoli `Amministratore`/`Professionista`/`Collaboratore`, token HMAC firmato, protezione endpoint sensibili (`unified_dossier.py`, `client_card.py`, `DELETE` in `routes.py`) e blocco Fasi 4–5 in ambienti con dati reali finché `dossierlex_auth_enforced=false`.
 
 ---
 
@@ -46,11 +54,10 @@
 1. **Affidabilità stocastica Qwen locale (osservata in Fase 6.1):** su casi incompleti complessi (es. `SYN-B-INCOMPLETA-RICONC`), il 1° tentativo Qwen può raggiungere `max_tokens=3200` (`finish_reason=length`) ed essere recuperato dal 2° tentativo controllato; va monitorato nei futuri Golden Case live.
 2. **Nessun collaudo ancora eseguito su dati reali:** i motori Fasi 1–5 non sono stati ancora misurati contro PDF reali e prospetti indipendenti dello Studio.
 3. **Classificazione corrente delle Società Cooperative (`classifier.py`):** nella baseline consolidata Fasi 1–3, `"società cooperativa"` mappa su `legal_form_profile = "altra_forma_giuridica"` (`Protocollo NEUTRO`, `supported_by_protocol = False`, Gate 0 con codici `GEN-P0-PROF`/`GEN-P1-DOCS`); Formula Engine, DebtLedger e Matrice CCII (`14/14 PENDING_APPROVAL`) elaborano i dati contabili/debitori ma `protocol_view` risulta `SOSPESO_PROFILO_NON_SUPPORTATO`. Lo Studio deve decidere prima dell'avvio di `GC-01-ZEUS` se eseguirlo come test di confine `NEUTRO` o affiancare/selezionare prima una S.r.l. (Protocollo B) o ditta individuale (Protocollo A).
-4. **Scollamento UI / Backend Fasi 2–5 e gap di Autonomia Metodologica (verificati il 03/12/2026 in [AUDIT_FUNZIONALE_E_ROADMAP.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_FUNZIONALE_E_ROADMAP.md)):**
-   - Su `46` endpoint collegati in `frontend/app/api.js` e `frontend/middleware.js`, le **Fasi 2, 3, 4 e 5 sono collegate allo `0%`** (nessuna chiamata a `/deterministic-analysis`, `/ccii-matrix-simulation`, `/fase4-*`, `/unified-dossier/*`). L'UI opera ancora sui flussi legacy (`/preanalysis-report*`, `/reanalyze`, `/indicators`), mostra badge statici non reali (`"Anti-Duplicazione INPS: Verificata"`), score hardcoded (`78/48/24`), stringhe `"NULL"` / UUID e link rotti (`/pratiche` 404).
-   - `ProtocolGate0Card.js` (unico componente Fase 1) espone codici tecnici (`Protocollo A/B`, `societa_capitali_srl`, `fascicolo_confermato`) all'operatore, mentre post-upload (`pipeline_service.py`) non parte l'orchestrazione automatica Fasi 1–5 e file OCR con `unreadable_pages > 0` vengono marcati `"normalizzato"`.
-   - Rilevati anche: contraddizione `persona_fisica_non_imprenditore` -> Protocollo A in `fase4/composer.py:38-43`, mismatch `doc_type` (`centrale_rischi`/`cartella_aer` vs Gate 0 `cr_banca_italia`/`ruoli_ader`/`cartella_esattoriale`), `assessment_date` statico `"2026-11-30"` in 7 punti Fasi 4–5, fall-back cloud non guardato in `case_chat_service.py:227-240` e chiamate `openapi`/`company/fill` non bloccate da `enrichment_mode`.
-5. **Autenticazione, anagrafica riutilizzabile e RBAC (Fasi 8–9):** assenti modelli `User`, login e ruoli (`ticket_auth.py` copre solo `/api/embed/cases` per traffico esterno), `Debtor` è 1:1 con `Case`, e `UNAUTHENTICATED_CLIENT_DELIVERY_BLOCKED` blocca ogni consegna finale cliente.
+4. **Scollamento UI / Backend Fasi 2–5 e gap ancora aperti per Fase 8 e Fase 9 (post Step 0):**
+   - Step 0 ha chiuso i P0 strutturali bloccanti lato backend/sicurezza e i bug UI immediati, ma su `46` endpoint collegati in `frontend/app/api.js` le **Fasi 2, 3, 4 e 5 sono ancora collegate allo `0%`** alla UI ordinaria (nessuna schermata collegata a `/deterministic-analysis`, `/ccii-matrix-simulation`, `/fase4-*`, `/unified-dossier/*`).
+   - Restano inoltre da completare in **Fase 8**: separazione `Anagrafica` vs `Pratica`, orchestratore automatico post-ingestione Fasi 1–5, sostituzione completa della UI legacy `/preanalysis-report*` con la UX lineare a 6 fasi (zero codici tecnici/protocolli/`NULL`/`UUID`), upload unico senza slot sparsi e supporto universale dei profili delimitati.
+5. **Autenticazione utenti, login e sblocco consegna cliente (Fase 9):** sebbene `auth_guard.py` introduca le guardie RBAC fail-closed (`dossierlex_auth_enforced`), mancano ancora modello `User` persistente, login/UI di autenticazione e integrazione di `identity_authenticated=True` per lo sblocco controllato di `client-pdf?mode=final`.
 
 ---
 

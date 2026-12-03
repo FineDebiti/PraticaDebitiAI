@@ -116,8 +116,12 @@ function AppShellInner({ children }) {
   }
 
   function handleSearchKeyDown(e) {
-    if (e.key === "Enter" && searchQuery.trim()) {
-      router.push(`/?search=${encodeURIComponent(searchQuery.trim())}`);
+    if (e.key === "Enter") {
+      const q = searchQuery.trim();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("dossierlex-search", { detail: q }));
+      }
+      router.push(q ? `/?search=${encodeURIComponent(q)}` : "/");
     }
   }
 
@@ -282,15 +286,12 @@ function AppShellInner({ children }) {
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 12 }}>
               <div className="pd-field">
-                <label className="pd-field__label">Provider OCR / LLM Backend</label>
-                <input className="pd-input" value="FastAPI + Tesseract / OpenAI / Gemini" readOnly />
+                <label className="pd-field__label">Motore Elaborazione Locale (Local-First)</label>
+                <input className="pd-input" value="FastAPI + OCR Tesseract + LM Studio locale" readOnly />
               </div>
               <div className="pd-field">
-                <label className="pd-field__label">Modalità Calcolo Econometrico</label>
-                <select className="pd-select">
-                  <option>D. Lgs. 14/2019 (Codice Crisi d'Impresa)</option>
-                  <option>Verifica Anatocismo e Usura (TEGM)</option>
-                </select>
+                <label className="pd-field__label">Ambito Normativo di Preanalisi</label>
+                <input className="pd-input" value="Preanalisi deterministica locale (D.Lgs. 14/2019 CCII)" readOnly />
               </div>
               <div className="pd-field">
                 <label className="pd-field__label">Versione Frontend</label>

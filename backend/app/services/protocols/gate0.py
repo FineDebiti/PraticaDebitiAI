@@ -31,6 +31,11 @@ from app.services.protocols.classifier import (
     protocol_code_for_profile,
 )
 
+# Tassonomia retrocompatibile dei tipi documento tra ingestione/prompt e Gate 0
+ADER_DOC_TYPES = ("cartella_aer", "cartella_esattoriale", "ruoli_ader", "estratto_ruolo")
+CR_DOC_TYPES = ("centrale_rischi", "cr_banca_italia")
+TAX_RETURN_DOC_TYPES = ("dichiarazione_redditi", "modello_redditi")
+
 
 @dataclass
 class Gate0Result:
@@ -117,7 +122,7 @@ def _count_ready_docs(docs: list[Document], doc_types: tuple[str, ...]) -> list[
 
 def _extract_tax_return_years(docs: list[Document]) -> set[str]:
     years: set[str] = set()
-    for d in _count_ready_docs(docs, ("dichiarazione_redditi", "modello_redditi")):
+    for d in _count_ready_docs(docs, TAX_RETURN_DOC_TYPES):
         ext = getattr(d, "extraction", None)
         blob = f"{d.original_filename or ''} {(ext.raw_text[:2000] if ext and ext.raw_text else '')}"
         found = re.findall(r"\b(20\d{2})\b", blob)
@@ -154,10 +159,10 @@ def _build_checklist(
     }
 
     # Evidenze fiscali / AdER
-    aer_acq = bool(tax_statements) or any(t in acquired_types for t in ("cartella_esattoriale", "ruoli_ader"))
+    aer_acq = bool(tax_statements) or any(t in acquired_types for t in ADER_DOC_TYPES)
     aer_proc = (
         (bool(tax_statements) and all(bool(s.quadrature_ok) for s in tax_statements))
-        or (not tax_statements and any(t in ready_types for t in ("cartella_esattoriale", "ruoli_ader")))
+        or (not tax_statements and any(t in ready_types for t in ADER_DOC_TYPES))
     )
     aer_suff = (
         bool(tax_statements)
@@ -173,8 +178,8 @@ def _build_checklist(
 
     # Evidenze Centrale Rischi / banche
     cr_exposures = list(getattr(case, "credit_exposures", None) or [])
-    cr_acq = bool(credit_reports) or ("cr_banca_italia" in acquired_types)
-    cr_proc = bool(credit_reports) or ("cr_banca_italia" in ready_types)
+    cr_acq = bool(credit_reports) or any(t in acquired_types for t in CR_DOC_TYPES)
+    cr_proc = bool(credit_reports) or any(t in ready_types for t in CR_DOC_TYPES)
     cr_suff = bool(credit_reports) and any(
         bool((c.most_recent_month or "").strip()) or c.total_exposure is not None
         for c in credit_reports
@@ -215,8 +220,8 @@ def _build_checklist(
         visura_missing.append("Manca codice fiscale verificato del titolare.")
 
     # Dichiarazioni redditi
-    tax_ret_acq = any(t in acquired_types for t in ("dichiarazione_redditi", "modello_redditi"))
-    tax_ret_proc = any(t in ready_types for t in ("dichiarazione_redditi", "modello_redditi"))
+    tax_ret_acq = any(t in acquired_types for t in TAX_RETURN_DOC_TYPES)
+    tax_ret_proc = any(t in ready_types for t in TAX_RETURN_DOC_TYPES)
     tax_ret_years = _extract_tax_return_years(docs)
 
     # Bilanci
@@ -572,7 +577,14 @@ def evaluate_gate0(
             f"Documenti duplicati (SHA-256 {dup['sha256'][:12]}...): {dup['count']} file ({anomalies_names})."
         )
     if docs_error:
-        anomalie.append(f"{docs_error} documento/i in stato 'errore' di elaborazione/OCR.")
+        err_files = ", ".join(
+            (d.original_filename or d.id)
+            for d in docs
+            if (d.status or "").lower() == "errore"
+        )
+        anomalie.append(
+            f"{docs_error} documento/i in stato 'errore' di elaborazione/OCR ({err_files})."
+        )
     if docs_pending:
         anomalie.append(f"{docs_pending} documento/i ancora in elaborazione.")
 

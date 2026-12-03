@@ -53,7 +53,7 @@ from app.services.fase5.schemas import (
     UnifiedPreanalysisDossier,
     compute_dossier_sha256,
 )
-from app.services.protocols.ccii_matrix import parse_assessment_date
+from app.services.protocols.ccii_matrix import resolve_assessment_date
 from app.services.protocols.service import (
     _load_case_or_404,
     get_ccii_matrix_simulation,
@@ -592,7 +592,7 @@ def build_unified_dossier(
     db: Session,
     case_id: str,
     *,
-    assessment_date: str | date = "2026-11-30",
+    assessment_date: Optional[str | date] = None,
     include_qwen: bool = False,
     llm_caller: Optional[LlmCaller] = None,
     version: int = 1,
@@ -601,7 +601,7 @@ def build_unified_dossier(
 ) -> UnifiedPreanalysisDossier:
     """Costruisce il Dossier Unico di Preanalisi (12 sezioni) in sola lettura dalle Fasi 1-4."""
     case = _load_case_or_404(db, case_id)
-    eval_date = parse_assessment_date(assessment_date).isoformat()
+    eval_date, _ = resolve_assessment_date(assessment_date)
 
     det = get_deterministic_analysis(db, case_id)
     pa = det["protocol_assessment"]

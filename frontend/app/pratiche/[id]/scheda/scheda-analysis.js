@@ -63,14 +63,25 @@ function findIndicator(items, needles) {
 
 function riskFromIndicators(items) {
   const list = items || [];
-  const hasDanger = list.some((item) => ["danger", "red"].includes(item.status));
-  const hasWarn = list.some((item) => ["warn", "amber"].includes(item.status));
-  const score = hasDanger ? 78 : hasWarn ? 48 : list.length ? 24 : 0;
+  const dangerCount = list.filter((item) => ["danger", "red"].includes(item.status)).length;
+  const warnCount = list.filter((item) => ["warn", "amber"].includes(item.status)).length;
+  const okCount = list.filter((item) => ["ok", "green"].includes(item.status)).length;
+  const hasDanger = dangerCount > 0;
+  const hasWarn = warnCount > 0;
   return {
-    score,
-    label: hasDanger ? "Rischio alto" : hasWarn ? "Rischio moderato" : list.length ? "Rischio contenuto" : "Non disponibile",
+    dangerCount,
+    warnCount,
+    okCount,
+    total: list.length,
+    label: hasDanger
+      ? "Criticità rilevate"
+      : hasWarn
+        ? "Segnali di attenzione"
+        : list.length
+          ? "Nessuna criticità rilevata"
+          : "Dati insufficienti",
     tone: hasDanger ? "danger" : hasWarn ? "warn" : list.length ? "ok" : "neutral",
-    color: hasDanger ? "var(--pd-danger)" : hasWarn ? "var(--pd-accent)" : "var(--pd-ok)",
+    color: hasDanger ? "var(--pd-danger)" : hasWarn ? "var(--pd-accent)" : list.length ? "var(--pd-ok)" : "var(--pd-text-muted)",
   };
 }
 
@@ -486,25 +497,26 @@ export function EconometricEvaluation({ caseId, indicators, debtor, card, docs, 
 
       {/* RIGA 1: 3 CARD SINTETICHE ALLINEATE E PULITE */}
       <div className="pd-grid pd-grid--3">
-        {/* Card 1: Indice rischio globale */}
+        {/* Card 1: Esito indicatori reali (nessuno score sintetico arbitrario) */}
         <div className="pd-card pd-chart-card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
           <div className="pd-card__head">
-            <h3 className="pd-card__title">Indice rischio globale</h3>
+            <h3 className="pd-card__title">Quadro Indicatori Rilevati</h3>
             <span className="material-symbols-outlined" aria-hidden="true" style={{ color: risk.color }}>warning</span>
           </div>
           <div style={{ textAlign: "center", margin: "12px 0" }}>
-            <div style={{ fontSize: 56, lineHeight: 1, color: risk.color, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>
-              {risk.score}<span style={{ fontSize: 22, color: "#94a3b8", fontWeight: 600 }}>/100</span>
+            <div style={{ fontSize: 22, lineHeight: 1.25, color: risk.color, fontWeight: 800 }}>
+              {risk.label}
             </div>
-            <div style={{ marginTop: 8 }}>
-              <span className={`pd-badge pd-badge--${risk.tone}`}>
-                {risk.label}{nRosse > 0 ? ` · ${nRosse} Anomalie Rosse` : ""}
-              </span>
+            <div style={{ marginTop: 10, display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
+              <span className="pd-badge pd-badge--danger">{risk.dangerCount} critici</span>
+              <span className="pd-badge pd-badge--warn">{risk.warnCount} attenzione</span>
+              <span className="pd-badge pd-badge--ok">{risk.okCount} regolari</span>
+              {nRosse > 0 && <span className="pd-badge pd-badge--danger">{nRosse} anomalie audit</span>}
             </div>
           </div>
           <div>
-            <div className="pd-progress" style={{ marginBottom: 10 }}>
-              <span style={{ width: `${risk.score}%`, background: risk.color }} />
+            <div style={{ fontSize: 12, color: "#64748b", marginBottom: 8, textAlign: "center" }}>
+              Basato su {risk.total} {risk.total === 1 ? "indicatore calcolato" : "indicatori calcolati"} dai documenti acquisiti
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#64748b" }}>
               {exLast ? (

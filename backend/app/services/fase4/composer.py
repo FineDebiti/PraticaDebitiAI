@@ -37,9 +37,9 @@ def select_prompt_protocol(protocol_assessment: dict[str, Any]) -> tuple[str, st
 
     if eff_profile == "persona_fisica_non_imprenditore":
         return (
-            "A",
-            "PROTOCOLLO_A_PERSONA_FISICA",
-            "Protocollo A applicato a persona fisica non imprenditore confermata.",
+            "NEUTRO",
+            "PROTOCOLLO_NEUTRO_PERSONA_FISICA_NON_SUPPORTATO",
+            "Profilo persona fisica non imprenditore escluso dai Protocolli A/B: mantenuto perimetro neutro senza assimilazione a impresa individuale.",
         )
 
     if eff_profile == "impresa_individuale":

@@ -366,6 +366,25 @@ export function PraticheDashboard({ readOnly = false, onLoaded = null, onError =
 
   useEffect(() => { refresh(); }, [readOnly]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncFromUrl = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const s = sp.get("search");
+      if (s !== null) setQuery(s);
+    };
+    const onGlobalSearch = (ev) => {
+      setQuery(typeof ev?.detail === "string" ? ev.detail : "");
+    };
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    window.addEventListener("dossierlex-search", onGlobalSearch);
+    return () => {
+      window.removeEventListener("popstate", syncFromUrl);
+      window.removeEventListener("dossierlex-search", onGlobalSearch);
+    };
+  }, []);
+
   function changeKind(k) {
     if (readOnly || k === kind) return;
     setKind(k);

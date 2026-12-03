@@ -357,7 +357,7 @@ def _classify_legal_form(
             tc = (debtor.tax_code or "").strip() if debtor else ""
             has_piva_tc = bool(re.fullmatch(r"\d{11}", tc))
             has_business_docs = any(
-                (d.doc_type or "") in ("bilancio", "visura_camerale", "cr_banca_italia")
+                (d.doc_type or "") in ("bilancio", "visura_camerale", "cr_banca_italia", "centrale_rischi")
                 for d in docs
             )
             if has_piva_tc or has_business_docs:

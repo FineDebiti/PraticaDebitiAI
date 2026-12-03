@@ -209,9 +209,8 @@ def test_protocollo_a_ordinario_e_semplificato_e_persona_fisica(db_session, dev_
         dossier_completeness_status="in_raccolta",
     )
     pkg_pf = preview_fase4_prompt(db_session, pf_case.id)
-    assert pkg_pf.protocol_code == "NEUTRO" or pkg_pf.protocol_code == "A"
-    assert pkg_pf.protocol_code == "A"
-    assert pkg_pf.protocol_variant == "PROTOCOLLO_A_PERSONA_FISICA"
+    assert pkg_pf.protocol_code == "NEUTRO"
+    assert pkg_pf.protocol_variant == "PROTOCOLLO_NEUTRO_PERSONA_FISICA_NON_SUPPORTATO"
 
 
 def test_protocollo_b_sopra_e_sotto_soglia_e_neutro(db_session, dev_cases, fase4_enabled):

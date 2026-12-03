@@ -269,7 +269,7 @@ export default function Scheda({ params, initialSection = "documenti" }) {
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <Link href="/pratiche" style={{ color: "var(--pd-accent)", fontSize: 13, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <Link href="/" style={{ color: "var(--pd-accent)", fontSize: 13, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
             <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span>
             Tutte le pratiche
           </Link>
@@ -393,7 +393,7 @@ export default function Scheda({ params, initialSection = "documenti" }) {
             <SummaryCard title="Stato Passivo AdER" badge="[D] Ruoli" onGo={() => goTab("aer")}>
               <SLine k="Totale residuo a ruolo" v={taxDebts.length > 0 ? eurFull(totAer) : "Non caricato (NULL)"} />
               <SLine k="Estratti / Prospetti" v={taxDebts.length} />
-              <SLine k="Anti-duplicazione INPS" v="Attiva (incluso in AdER)" />
+              <SLine k="Riconciliazione INPS" v={taxDebts.length > 0 ? "Da verificare in riconciliazione" : "Nessun ruolo AdER caricato"} />
             </SummaryCard>
             <SummaryCard title="Posizione Bancaria e CR" badge="[D] Banca d'Italia" onGo={() => goTab("banca")}>
               <SLine k="Esposizione CR rilevata" v={cr ? eurFull(cr.total_exposure) : "Non rilevata (NULL)"} />
@@ -460,9 +460,11 @@ export default function Scheda({ params, initialSection = "documenti" }) {
                       <span style={{ fontSize: 11, color: "var(--pd-text-muted)", display: "block", marginTop: 2 }}>Verifica aritmetica al centesimo</span>
                     </div>
                     <div className="pd-source-box">
-                      <label>Anti-Duplicazione Passivo</label>
-                      <strong style={{ color: "var(--pd-primary)" }}>Filtri Attivi</strong>
-                      <span style={{ fontSize: 11, color: "var(--pd-text-muted)", display: "block", marginTop: 2 }}>Riconciliazione banche dati e bilancio</span>
+                      <label>Riconciliazione Passivo</label>
+                      <strong style={{ color: reportData?.technical_dossier ? "var(--pd-primary)" : "var(--pd-text-muted)" }}>
+                        {reportData?.technical_dossier ? "Verifica nel Dossier Tecnico" : "Non ancora eseguita"}
+                      </strong>
+                      <span style={{ fontSize: 11, color: "var(--pd-text-muted)", display: "block", marginTop: 2 }}>Controllo incrociato banche dati e bilancio</span>
                     </div>
                     <div className="pd-source-box">
                       <label>Controllo Inferenze</label>
@@ -920,8 +922,15 @@ function DataCollectionFlow({ debtor, card, docs, edits, onGo, nPatr, nAer, nAz,
       key: "audit",
       label: "8. Audit e Quality Gate",
       icon: "verified_user",
-      done: true,
-      note: `8/8 Quadrature Decimal · ${(edits || []).length} rettifiche`,
+      done: Boolean(reportData?.technical_dossier),
+      note: (() => {
+        const quads = reportData?.technical_dossier?.decimal_audit?.quadrature || [];
+        if (!reportData?.technical_dossier) {
+          return `Pre-analisi non ancora eseguita · ${(edits || []).length} rettifiche`;
+        }
+        const okCount = quads.filter((q) => String(q?.esito || "").includes("VERIFICATO")).length;
+        return `${okCount}/${quads.length} quadrature · ${(edits || []).length} rettifiche`;
+      })(),
     },
   ];
   const done = steps.filter((s) => s.done).length;
@@ -2364,11 +2373,11 @@ function SituazioneAER({ caseId, card, isAzienda, clienteCompanies, reload, corr
           <div className="pd-kpi__note">{taxDebts.length} {taxDebts.length === 1 ? "prospetto elaborato" : "prospetti elaborati"}</div>
         </div>
         <div className="pd-kpi">
-          <div className="pd-kpi__label">Anti-Duplicazione INPS</div>
-          <div className="pd-kpi__value" style={{ fontSize: 20, lineHeight: "34px", color: "var(--pd-ok)" }}>
-            Verificata
+          <div className="pd-kpi__label">Riconciliazione INPS / AdER</div>
+          <div className="pd-kpi__value" style={{ fontSize: 18, lineHeight: "34px", color: taxDebts.length > 0 ? "var(--pd-warn)" : "var(--pd-text-muted)" }}>
+            {taxDebts.length > 0 ? "Da verificare" : "Non disponibile"}
           </div>
-          <div className="pd-kpi__note">Carichi INPS a ruolo non sommati due volte</div>
+          <div className="pd-kpi__note">Richiede verifica incrociata sui carichi a ruolo</div>
         </div>
       </div>
 
@@ -2774,17 +2783,27 @@ function docStatusBadge(s) {
 function UploadBox({ caseId, label, onUploaded, docs = [], scope = "", uploadedIds = [], onUploadedId, docType = "" }) {
   const [busy, setBusy] = useState(false);
   const [dup, setDup] = useState("");
+  const [errMsg, setErrMsg] = useState("");
   const fileRef = useRef(null);
   async function onFile(e) {
     const f = e.target.files[0];
     if (!f) return;
-    setBusy(true); setDup("");
+    setBusy(true); setDup(""); setErrMsg("");
     let res;
-    try { res = await uploadDoc(caseId, f, docType); } catch {}
+    try {
+      res = await uploadDoc(caseId, f, docType);
+      if (res && res.duplicate) {
+        setDup(`"${res.original_filename}" è già presente (deduplicazione SHA-256 attiva).`);
+      } else if (res && res.id && onUploadedId) {
+        onUploadedId(scope, res.id);
+      } else if (!res || (!res.id && !res.duplicate)) {
+        setErrMsg(`Risposta inattesa durante il caricamento di "${f.name}".`);
+      }
+    } catch (err) {
+      setErrMsg(err?.message || `Errore durante il caricamento di "${f.name}".`);
+    }
     setBusy(false);
     e.target.value = "";
-    if (res && res.duplicate) setDup(`"${res.original_filename}" è già presente (deduplicazione SHA-256 attiva).`);
-    if (res && res.id && !res.duplicate && onUploadedId) onUploadedId(scope, res.id);
     if (onUploaded) onUploaded();
   }
   // stato dei documenti caricati qui (id persistiti nello Scheda -> sopravvivono al cambio tab)
@@ -2812,6 +2831,7 @@ function UploadBox({ caseId, label, onUploaded, docs = [], scope = "", uploadedI
         </div>
       </div>
       {dup && <div style={{ marginTop: 8, color: "var(--pd-warn)", fontSize: 12, background: "var(--pd-warn-bg)", border: "1px solid var(--pd-border)", borderRadius: 6, padding: "5px 9px" }}>{dup}</div>}
+      {errMsg && <div role="alert" style={{ marginTop: 8, color: "#991b1b", fontSize: 12, background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 6, padding: "5px 9px" }}><strong>Errore caricamento:</strong> {errMsg}</div>}
       {mine.length > 0 && (
         <div style={{ marginTop: 8 }}>
           {mine.map(doc => (

@@ -12,6 +12,12 @@ from app.schemas.dto import CaseCreate, CaseOut, CaseDetail, DocumentOut
 from app.workers.tasks import process_document
 from app.services import fiscal_code as fc
 from app.services import ticket_auth
+from app.services.auth_guard import (
+    ROLE_ADMIN,
+    ROLE_PROFESSIONAL,
+    AuthPrincipal,
+    require_roles,
+)
 
 router = APIRouter()
 
@@ -174,7 +180,11 @@ def get_case(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/cases/{case_id}")
-def delete_case(case_id: str, db: Session = Depends(get_db)):
+def delete_case(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)),
+    db: Session = Depends(get_db),
+):
     """Elimina definitivamente una pratica, tutti i documenti collegati su disco/storage
     e tutte le entità collegate nel DB (anagrafica, redditi, AER, aziende, bilanci,
     indici, pignoramenti, patrimoni, cross-analyses, audit manuali e regole mirate)."""
@@ -257,7 +267,12 @@ def list_documents(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/cases/{case_id}/documents/{doc_id}")
-def delete_document(case_id: str, doc_id: str, db: Session = Depends(get_db)):
+def delete_document(
+    case_id: str,
+    doc_id: str,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)),
+    db: Session = Depends(get_db),
+):
     """Elimina un documento (record + file) tracciando l'evento nell'audit trail (FieldEdit)
     e rimuovendo i record derivati orfani collegati a source_document_id per impedire
     la perdita silenziosa di tracciabilità."""

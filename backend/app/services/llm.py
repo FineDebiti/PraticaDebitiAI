@@ -165,14 +165,24 @@ def _chain() -> list:
     return [p.strip() for p in (settings.llm_fallback_chain or "gemini").split(",") if p.strip()]
 
 
+def resolve_authorized_llm_provider(preferred: str | None = None):
+    """Restituisce solo provider autorizzati dalla policy Local-First (blocco cloud implicito)."""
+    cloud_allowed = bool(getattr(settings, "allow_cloud_llm_fallback", False))
+    pref = (preferred or settings.llm_provider or "lmstudio").strip().lower()
+    if pref == "stub":
+        return None
+    if not cloud_allowed:
+        if pref in LOCAL_PROVIDERS:
+            return REGISTRY.get(pref)
+        return REGISTRY.get("lmstudio")
+    return REGISTRY.get(pref) or REGISTRY.get("lmstudio")
+
+
 def _available_providers() -> list:
     """[(nome, provider)] nell'ordine della catena; rispetta guardia privacy locale."""
     if settings.llm_provider == "stub":
         return []
-    enforce_local_only = (
-        settings.llm_provider in LOCAL_PROVIDERS
-        and not getattr(settings, "allow_cloud_llm_fallback", False)
-    )
+    enforce_local_only = not getattr(settings, "allow_cloud_llm_fallback", False)
     out = []
     for name in _chain():
         if enforce_local_only and name not in LOCAL_PROVIDERS:

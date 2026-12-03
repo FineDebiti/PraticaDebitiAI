@@ -33,7 +33,7 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [notice, setNotice] = useState("");
-  const [priority, setPriority] = useState("ordinaria");
+  const [uploadError, setUploadError] = useState("");
   const [docType, setDocType] = useState("da_classificare");
   const prevStatuses = useRef({});
   const fileInputRef = useRef(null);
@@ -75,6 +75,7 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
 
     setBusy(true);
     setNotice("");
+    setUploadError("");
     const duplicates = [];
     const errors = [];
     let uploadedCount = 0;
@@ -88,9 +89,11 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
           duplicates.push(f.name);
         } else if (res && res.id) {
           uploadedCount++;
+        } else {
+          errors.push(`${f.name}: risposta inattesa dal server`);
         }
-      } catch {
-        errors.push(f.name);
+      } catch (err) {
+        errors.push(`${f.name}: ${err?.message || "errore di caricamento"}`);
       }
     }
 
@@ -109,7 +112,7 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
       );
     }
     if (errors.length > 0) {
-      msgs.push(`Errore sul caricamento di: ${errors.join(", ")}`);
+      setUploadError(`Caricamento non riuscito per ${errors.length} ${errors.length === 1 ? "file" : "file"}: ${errors.join(" | ")}`);
     }
     if (msgs.length > 0) {
       setNotice(msgs.join(" · "));
@@ -230,7 +233,7 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
             </p>
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-            <div className="pd-field" style={{ minWidth: 240 }}>
+            <div className="pd-field" style={{ minWidth: 260 }}>
               <span className="pd-field__label">Classificazione documento</span>
               <select
                 className="pd-select"
@@ -238,25 +241,12 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
                 onChange={(e) => setDocType(e.target.value)}
                 aria-label="Tipo documento"
               >
-                <option value="da_classificare">✨ Classificazione automatica AI</option>
+                <option value="da_classificare">Classificazione automatica (consigliata)</option>
                 {Object.entries(DOC_TYPE_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
                 ))}
-              </select>
-            </div>
-            <div className="pd-field" style={{ minWidth: 165 }}>
-              <span className="pd-field__label">Priorità istruttoria</span>
-              <select
-                className="pd-select"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                aria-label="Priorità documentale"
-              >
-                <option value="ordinaria">Priorità ordinaria</option>
-                <option value="alta">Priorità alta</option>
-                <option value="critica">Priorità critica</option>
               </select>
             </div>
           </div>
@@ -341,6 +331,11 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
             </span>
           </div>
         )}
+        {uploadError && (
+          <div role="alert" className="pd-alert pd-alert--danger" style={{ marginTop: 10, padding: "10px 14px", borderRadius: 6, background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontSize: 13 }}>
+            <strong>Errore acquisizione:</strong> {uploadError}
+          </div>
+        )}
       </div>
 
       {/* TABELLA INVENTARIO FONTI */}
@@ -356,7 +351,7 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
             </p>
           </div>
           <span className="pd-badge pd-badge--neutral" style={{ fontSize: 11.5 }}>
-            Clicca sull&apos;hash SHA-256 per copiare i 64 caratteri completi
+            Tracciabilità SHA-256 attiva sui file acquisiti
           </span>
         </div>
 

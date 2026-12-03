@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.services.auth_guard import assert_auth_enforced_for_real_data_env
 from app.services.fase4.composer import build_prompt_context_bundle, compose_prompt_package
 from app.services.fase4.qwen_client import (
     LocalQwenInvalidJsonError,
@@ -23,6 +24,7 @@ from app.services.fase4.schemas import (
     ValidationViolation,
 )
 from app.services.fase4.validator import validate_qwen_output
+from app.services.protocols.ccii_matrix import resolve_assessment_date
 from app.services.protocols.service import (
     _load_case_or_404,
     get_ccii_matrix_simulation,
@@ -50,18 +52,19 @@ def assert_fase4_enabled() -> None:
             status_code=403,
             detail=f"Fase 4 consentita solo in ambienti DEV/test abilitati (env corrente={settings.dossierlex_env!r}).",
         )
+    assert_auth_enforced_for_real_data_env()
 
 
 def preview_fase4_prompt(
     db: Session,
     case_id: str,
     *,
-    assessment_date: str | date = "2026-11-30",
+    assessment_date: Optional[str | date] = None,
 ) -> ComposedPromptPackage:
     """Compone il prompt modulare Fase 4 dai soli output deterministici Fasi 1-3 (zero commit)."""
     assert_fase4_enabled()
     case = _load_case_or_404(db, case_id)
-    date_str = assessment_date.isoformat() if isinstance(assessment_date, date) else str(assessment_date)
+    date_str, _ = resolve_assessment_date(assessment_date)
 
     det_analysis = get_deterministic_analysis(db, case.id)
     ccii_payload = get_ccii_matrix_simulation(db, case.id, assessment_date=date_str, simulation_mode=True)
@@ -97,7 +100,7 @@ def run_fase4_interpretive_composer(
     db: Session,
     case_id: str,
     *,
-    assessment_date: str | date = "2026-11-30",
+    assessment_date: Optional[str | date] = None,
     llm_caller: Optional[LlmCaller] = None,
 ) -> Fase4ExecutionResult:
     """Esegue Fase 4 su Qwen locale con validazione rigorosa e al massimo 1 retry controllato."""

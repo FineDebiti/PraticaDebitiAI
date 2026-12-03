@@ -9,6 +9,13 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.services.auth_guard import (
+    ROLE_ADMIN,
+    ROLE_COLLABORATOR,
+    ROLE_PROFESSIONAL,
+    AuthPrincipal,
+    require_roles,
+)
 from app.services.fase5 import (
     ClientReleaseBlockedError,
     UnifiedDossierApprovalIn,
@@ -38,6 +45,7 @@ def _safe_filename_part(raw: str, fallback: str) -> str:
 def generate_unified_dossier_endpoint(
     case_id: str,
     body: Optional[UnifiedDossierGenerateIn] = Body(default=None),
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Genera e salva una nuova versione immutabile del Dossier Unico Fasi 1-4 (opt-in DEV)."""
@@ -55,21 +63,34 @@ def generate_unified_dossier_endpoint(
 
 
 @router.get("/cases/{case_id}/unified-dossier/latest", response_model=UnifiedPreanalysisDossier)
-def get_latest_unified_dossier_endpoint(case_id: str, db: Session = Depends(get_db)):
+def get_latest_unified_dossier_endpoint(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
+    db: Session = Depends(get_db),
+):
     """Restituisce l'ultima versione storicizzata del Dossier Unico senza alterare lo snapshot."""
     assert_fase5_enabled()
     return get_unified_dossier_version(db, case_id)
 
 
 @router.get("/cases/{case_id}/unified-dossier/history", response_model=list[UnifiedDossierVersionSummary])
-def list_unified_dossier_history_endpoint(case_id: str, db: Session = Depends(get_db)):
+def list_unified_dossier_history_endpoint(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
+    db: Session = Depends(get_db),
+):
     """Restituisce la cronologia immutabile delle versioni generate con freschezza fonti."""
     assert_fase5_enabled()
     return list_unified_dossier_versions(db, case_id)
 
 
 @router.get("/cases/{case_id}/unified-dossier/{version}", response_model=UnifiedPreanalysisDossier)
-def get_specific_unified_dossier_endpoint(case_id: str, version: int, db: Session = Depends(get_db)):
+def get_specific_unified_dossier_endpoint(
+    case_id: str,
+    version: int,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
+    db: Session = Depends(get_db),
+):
     """Restituisce una specifica versione storicizzata del Dossier Unico."""
     assert_fase5_enabled()
     return get_unified_dossier_version(db, case_id, version=version)
@@ -80,6 +101,7 @@ def record_unified_dossier_approval_endpoint(
     case_id: str,
     version: int,
     body: UnifiedDossierApprovalIn,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)),
     db: Session = Depends(get_db),
 ):
     """Registra una decisione Human Approval append-only vincolata a versione, dossier_sha256 e stato fonti."""
@@ -92,6 +114,7 @@ def download_technical_dossier_pdf_endpoint(
     case_id: str,
     version: int,
     action: str = Query("download", pattern="^(download|inline)$"),
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Genera il PDF completo del Dossier Tecnico Professionista dalla fonte canonica v{version}."""
@@ -118,6 +141,7 @@ def download_client_summary_pdf_endpoint(
     version: int,
     mode: str = Query("draft", pattern="^(draft|final)$"),
     action: str = Query("download", pattern="^(download|inline)$"),
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Genera la Relazione Sintetica Cliente dalla medesima fonte canonica (blocca mode=final senza auth)."""
@@ -154,6 +178,7 @@ def download_client_summary_pdf_endpoint(
 def export_unified_dossier_json_endpoint(
     case_id: str,
     version: int,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Esporta lo snapshot JSON canonico e auditabile della versione richiesta."""

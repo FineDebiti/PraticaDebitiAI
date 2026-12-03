@@ -5,6 +5,13 @@ from typing import List, Optional
 
 from app.db import get_db
 from app.config import settings
+from app.services.auth_guard import (
+    ROLE_ADMIN,
+    ROLE_COLLABORATOR,
+    ROLE_PROFESSIONAL,
+    AuthPrincipal,
+    require_roles,
+)
 from app.models import (
     Case, Debtor, RealEstate, Vehicle, Company, CompanyMember,
     CreditExposure, GuaranteeGiven, CreditReportSummary,
@@ -474,6 +481,16 @@ def del_vehicle(case_id: str, v_id: str, db: Session = Depends(get_db)):
 
 
 # ---------- Openapi & Visure ----------
+def _assert_external_enrichment_allowed() -> None:
+    """Blocca le chiamate cloud esterne Openapi se enrichment_mode != 'openapi'."""
+    mode = (getattr(settings, "enrichment_mode", "stub") or "stub").strip().lower()
+    if mode != "openapi":
+        raise HTTPException(
+            403,
+            "Arricchimento cloud esterno disabilitato in modalità Local-First (enrichment_mode != 'openapi').",
+        )
+
+
 class OpenapiSearchRequest(BaseModel):
     source: str = "camerale"
     query: str = ""
@@ -482,6 +499,7 @@ class OpenapiSearchRequest(BaseModel):
 
 @router.post("/cases/{case_id}/openapi/search")
 def openapi_search(case_id: str, payload: OpenapiSearchRequest, db: Session = Depends(get_db)):
+    _assert_external_enrichment_allowed()
     case = _get_case(db, case_id)
     query = fc.normalize(payload.query) or case.client_tax_code
     if not query:
@@ -515,6 +533,7 @@ def openapi_list(case_id: str, db: Session = Depends(get_db)):
 
 @router.get("/openapi/catalogo")
 def openapi_catalogo():
+    _assert_external_enrichment_allowed()
     from app.services import openapi_client as oa
     try:
         visure = oa.list_visure()
@@ -546,6 +565,7 @@ class CompanyFillRequest(BaseModel):
 
 @router.post("/cases/{case_id}/company/fill")
 def company_fill(case_id: str, payload: CompanyFillRequest, db: Session = Depends(get_db)):
+    _assert_external_enrichment_allowed()
     from app.services import company_client as cc
     case = _get_case(db, case_id)
     ident = fc.normalize(payload.identifier) or case.client_tax_code
@@ -847,6 +867,7 @@ def export_audit_execution_endpoint(
 def approve_human_gate_endpoint(
     case_id: str,
     req: HumanGateApproveRequest,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)),
     db: Session = Depends(get_db),
 ):
     """Tenta la validazione Human Gate della relazione: blocca se le anomalie rosse non sono prese in carico."""
@@ -868,7 +889,11 @@ def approve_human_gate_endpoint(
 
 
 @router.post("/cases/{case_id}/reanalyze")
-def reanalyze_case_endpoint(case_id: str, db: Session = Depends(get_db)):
+def reanalyze_case_endpoint(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
+    db: Session = Depends(get_db),
+):
     """Riesegue l'intera pre-analisi deterministica e trasversale della pratica
     (super-analisi documenti, report di pre-analisi, Dossier Tecnico Audit e indicatori)."""
     from app.services.case_indicators import compute_case_indicators
@@ -917,16 +942,18 @@ def get_protocol_assessment_endpoint(case_id: str, db: Session = Depends(get_db)
 def confirm_case_protocol_endpoint(
     case_id: str,
     body: ProtocolConfirmationIn,
+    principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Conferma o rettifica dell'operatore su profilo, regime contabile e stato completezza con audit FieldEdit."""
+    effective_op = principal.username if principal.authenticated else body.operator
     return confirm_case_protocol(
         db,
         case_id,
         debtor_profile_confirmed=body.debtor_profile_confirmed,
         accounting_regime_confirmed=body.accounting_regime_confirmed,
         dossier_completeness_status=body.dossier_completeness_status,
-        operator=body.operator,
+        operator=effective_op,
         reason=body.reason,
     )
 
@@ -958,7 +985,8 @@ def get_ccii_matrix_simulation_endpoint(
 @router.get("/cases/{case_id}/fase4-prompt-preview", response_model=Fase4PromptPreviewOut)
 def get_fase4_prompt_preview_endpoint(
     case_id: str,
-    assessment_date: str = Query("2026-11-30", description="Data di valutazione normativa (YYYY-MM-DD)"),
+    assessment_date: Optional[str] = Query(None, description="Data di valutazione normativa (YYYY-MM-DD); default data corrente"),
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Composizione modulare prompt Fase 4 in sola lettura (opt-in DEV, disattivata di default)."""
@@ -971,7 +999,8 @@ def get_fase4_prompt_preview_endpoint(
 @router.post("/cases/{case_id}/fase4-interpretive-draft", response_model=Fase4InterpretiveDraftOut)
 def run_fase4_interpretive_draft_endpoint(
     case_id: str,
-    assessment_date: str = Query("2026-11-30", description="Data di valutazione normativa (YYYY-MM-DD)"),
+    assessment_date: Optional[str] = Query(None, description="Data di valutazione normativa (YYYY-MM-DD); default data corrente"),
+    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)),
     db: Session = Depends(get_db),
 ):
     """Interpretazione Qwen locale Fase 4 separata dai report ufficiali (opt-in DEV, zero scritture DB)."""

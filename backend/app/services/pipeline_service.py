@@ -55,6 +55,42 @@ def process_document_pipeline(db: Session, document_id: str) -> Document:
         # Step 2: Estrazione testo / OCR pagina per pagina con metriche reali
         text, pages, ocr_meta = ocr.extract_text_with_meta(doc.storage_path)
 
+        total_pages_meta = int(ocr_meta.get("total_pages") or pages or 0)
+        unreadable_pages = int(ocr_meta.get("unreadable_pages") or 0)
+        page_errors = list(ocr_meta.get("page_errors") or [])
+        clean_text = (text or "").strip()
+        is_unreadable_doc = (
+            (total_pages_meta == 0 and len(clean_text) < 20)
+            or (total_pages_meta > 0 and unreadable_pages >= total_pages_meta and len(clean_text) < 20)
+            or (not clean_text and bool(page_errors))
+        )
+        if is_unreadable_doc:
+            for old_ext in db.query(Extraction).filter_by(document_id=doc.id).all():
+                db.delete(old_ext)
+            db.flush()
+            diag_ext = Extraction(
+                document_id=doc.id,
+                ocr_provider=str(ocr_meta.get("provider") or settings.ocr_provider),
+                llm_provider="none",
+                raw_text=clean_text,
+                json_output={
+                    "_ocr_meta": ocr_meta,
+                    "_validation_status": "ocr_unreadable",
+                    "_page_errors": page_errors,
+                },
+                duration_ms=int((time.time() - t0) * 1000),
+            )
+            db.add(diag_ext)
+            doc.num_pages = pages
+            doc.status = "errore"
+            err_reason = f"Documento illeggibile o OCR fallito (pagine illeggibili: {unreadable_pages}/{total_pages_meta})"
+            if page_errors:
+                err_reason = f"{err_reason} — {page_errors[0]}"
+            doc.error = err_reason[:500]
+            db.commit()
+            db.refresh(doc)
+            return doc
+
         # Step 3: Classificazione tipo documento se non forzato
         forced = doc.doc_type and doc.doc_type != "da_classificare"
         if forced:
@@ -71,10 +107,16 @@ def process_document_pipeline(db: Session, document_id: str) -> Document:
         data["_ocr_meta"] = ocr_meta
         if cls_telemetry is not None:
             data["_classification_telemetry"] = cls_telemetry
-        data.setdefault(
-            "_validation_status",
-            (data.get("_llm_telemetry") or {}).get("validation_status", "valid"),
-        )
+        if unreadable_pages > 0 or page_errors:
+            data["_validation_status"] = "ocr_partial"
+            data["_ocr_partial_warning"] = (
+                f"Estrazione parziale: {unreadable_pages}/{total_pages_meta} pagine illeggibili."
+            )
+        else:
+            data.setdefault(
+                "_validation_status",
+                (data.get("_llm_telemetry") or {}).get("validation_status", "valid"),
+            )
 
         # Aggiorna metadati documento e salva Extraction (stato -> analizzato)
         doc.doc_type = doc_type

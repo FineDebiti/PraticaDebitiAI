@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     claude_model_pro: str = ""        # se vuoto usa claude_model anche sui doc Pro
     openai_model: str = "gpt-4o"
     # Resilienza multi-provider: catena di fallback e doc_type sottoposti a cross-check.
-    llm_fallback_chain: str = "lmstudio,gemini,claude,openai"
+    llm_fallback_chain: str = "lmstudio"
     crosscheck_doc_types: str = "bilancio,centrale_rischi"
 
     # LM Studio (server locale Qwen su GMKtec)
@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     dossierlex_env: str = "default"
     dossierlex_local_db_only: bool = False
     dossierlex_maintenance_readonly: bool = False
+    dossierlex_auth_enforced: bool = False
     # Fase 4 (Qwen Dynamic Prompt Composer): disattivato di default, solo DEV/test
     fase4_prompt_composer_enabled: bool = False
     fase4_prompt_composer_allowed_envs: str = "dev_isolated,test"
