@@ -26,6 +26,8 @@
    - Schema Golden Reference ([golden_reference.schema.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference.schema.json)), template ([golden_reference_template.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference_template.json)), istruzioni Studio ([ISTRUZIONI_COMPILAZIONE_GOLDEN_REFERENCE.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/ISTRUZIONI_COMPILAZIONE_GOLDEN_REFERENCE.md)) e valutatore rigoroso read-only post-audit ([golden_case_evaluator.py](file:///home/giuseppe/PraticaDebitiAI/backend/scripts/golden_case_evaluator.py) + [test_golden_case_evaluator.py](file:///home/giuseppe/PraticaDebitiAI/backend/tests/test_golden_case_evaluator.py)) con matching 1-a-1 creditori, controllo su tutte le 14 regole CCII, esecuzione Qwen obbligatoria e cross-check reale dei PDF via `pdfplumber`.
    - Smoke test sintetico indurito (`SMOKE-SYN-01` su 3 bilanci `2024–2026`, `v2` Qwen locale `VALIDATA`, `47` controlli `SUPERATO`, simulazioni negative `NON_SUPERATO`, test immutabilità DB e rollback integrale `down -v`) documentati in [REPORT_PREDISPOSIZIONE_AMBIENTE_GOLDEN.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/REPORT_PREDISPOSIZIONE_AMBIENTE_GOLDEN.md) e [REPORT_AUDIT_FASE6_2.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/REPORT_AUDIT_FASE6_2.md).
    - Kit preparatorio primo Golden Case reale candidato (`GC-01-ZEUS`, privo di dati reali): modello compilabile [golden_reference_GC01_ZEUS_template.json](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/golden_reference_GC01_ZEUS_template.json), guida operativa in 8 passi [PROCEDURA_AVVIO_GC01_ZEUS.md](file:///home/giuseppe/PraticaDebitiAI/docs/golden_case/PROCEDURA_AVVIO_GC01_ZEUS.md) e cartella privata host `/home/giuseppe/dossierlex_golden_private/cases/GC-01-ZEUS/` (`originals_ro/` vuota fino ad autorizzazione).
+6. **Audit Funzionale e Roadmap di Completamento (`docs/AUDIT_FUNZIONALE_E_ROADMAP.md`):**
+   - Eseguita ricognizione integrale su tutto il frontend Next.js (`frontend/app/`) e backend FastAPI (`backend/app/`) rispetto alle 20 capacità richieste e al Principio di Autonomia Metodologica; esiti e roadmap Fasi 6.2 → 7 → 8 → 9 → 10 → 11 documentati in [AUDIT_FUNZIONALE_E_ROADMAP.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_FUNZIONALE_E_ROADMAP.md).
 
 ---
 
@@ -44,21 +46,26 @@
 1. **Affidabilità stocastica Qwen locale (osservata in Fase 6.1):** su casi incompleti complessi (es. `SYN-B-INCOMPLETA-RICONC`), il 1° tentativo Qwen può raggiungere `max_tokens=3200` (`finish_reason=length`) ed essere recuperato dal 2° tentativo controllato; va monitorato nei futuri Golden Case live.
 2. **Nessun collaudo ancora eseguito su dati reali:** i motori Fasi 1–5 non sono stati ancora misurati contro PDF reali e prospetti indipendenti dello Studio.
 3. **Classificazione corrente delle Società Cooperative (`classifier.py`):** nella baseline consolidata Fasi 1–3, `"società cooperativa"` mappa su `legal_form_profile = "altra_forma_giuridica"` (`Protocollo NEUTRO`, `supported_by_protocol = False`, Gate 0 con codici `GEN-P0-PROF`/`GEN-P1-DOCS`); Formula Engine, DebtLedger e Matrice CCII (`14/14 PENDING_APPROVAL`) elaborano i dati contabili/debitori ma `protocol_view` risulta `SOSPESO_PROFILO_NON_SUPPORTATO`. Lo Studio deve decidere prima dell'avvio di `GC-01-ZEUS` se eseguirlo come test di confine `NEUTRO` o affiancare/selezionare prima una S.r.l. (Protocollo B) o ditta individuale (Protocollo A).
-4. **Interfaccia utente, autenticazione e RBAC (Fasi 8–9):** non ancora avviati in attesa dei Golden Case e delle successive fasi di piano.
+4. **Scollamento UI / Backend Fasi 2–5 e gap di Autonomia Metodologica (verificati il 03/12/2026 in [AUDIT_FUNZIONALE_E_ROADMAP.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_FUNZIONALE_E_ROADMAP.md)):**
+   - Su `46` endpoint collegati in `frontend/app/api.js` e `frontend/middleware.js`, le **Fasi 2, 3, 4 e 5 sono collegate allo `0%`** (nessuna chiamata a `/deterministic-analysis`, `/ccii-matrix-simulation`, `/fase4-*`, `/unified-dossier/*`). L'UI opera ancora sui flussi legacy (`/preanalysis-report*`, `/reanalyze`, `/indicators`), mostra badge statici non reali (`"Anti-Duplicazione INPS: Verificata"`), score hardcoded (`78/48/24`), stringhe `"NULL"` / UUID e link rotti (`/pratiche` 404).
+   - `ProtocolGate0Card.js` (unico componente Fase 1) espone codici tecnici (`Protocollo A/B`, `societa_capitali_srl`, `fascicolo_confermato`) all'operatore, mentre post-upload (`pipeline_service.py`) non parte l'orchestrazione automatica Fasi 1–5 e file OCR con `unreadable_pages > 0` vengono marcati `"normalizzato"`.
+   - Rilevati anche: contraddizione `persona_fisica_non_imprenditore` -> Protocollo A in `fase4/composer.py:38-43`, mismatch `doc_type` (`centrale_rischi`/`cartella_aer` vs Gate 0 `cr_banca_italia`/`ruoli_ader`/`cartella_esattoriale`), `assessment_date` statico `"2026-11-30"` in 7 punti Fasi 4–5, fall-back cloud non guardato in `case_chat_service.py:227-240` e chiamate `openapi`/`company/fill` non bloccate da `enrichment_mode`.
+5. **Autenticazione, anagrafica riutilizzabile e RBAC (Fasi 8–9):** assenti modelli `User`, login e ruoli (`ticket_auth.py` copre solo `/api/embed/cases` per traffico esterno), `Debtor` è 1:1 con `Case`, e `UNAUTHENTICATED_CLIENT_DELIVERY_BLOCKED` blocca ogni consegna finale cliente.
 
 ---
 
 ## 5. Decisioni professionali e Human Gate in attesa
 
-1. **Autorizzazione esecuzione primo Golden Case reale (Human Gate obbligatorio):** selezione del fascicolo (`ZEUS Società Cooperativa`, `Mannarà Angelo`, `Virecci Fana Rosetta`), modalità di acquisizione (A o B), `assessment_date` e consegna del `golden_reference_v1.json` compilato dallo Studio fuori repository.
-2. **Validazione giuridica delle 14 regole CCII (Fase 7):** tutte e 14 restano in `PENDING_APPROVAL` in attesa di verifica formale dell'Avvocato responsabile.
+1. **Approvazione Roadmap e Decisioni Progettuali (`§ 8` di [AUDIT_FUNZIONALE_E_ROADMAP.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_FUNZIONALE_E_ROADMAP.md)):** via libera a Step 0 propedeutico e Fasi 8–11 prima di qualsiasi nuova implementazione.
+2. **Autorizzazione esecuzione Golden Case reali (Fase 6.2):** decisione operativa su `GC-01-ZEUS` (`Opzione 1 NEUTRO` vs altro candidato) e selezione dei fascicoli reali per Protocollo B (S.r.l.), Protocollo A (Impresa individuale) e caso incompleto, con relativa `assessment_date` e `golden_reference_v1.json` indipendente.
+3. **Validazione giuridica delle 14 regole CCII (Fase 7):** tutte e 14 restano in `PENDING_APPROVAL` in attesa di verifica formale dell'Avvocato responsabile.
 
 ---
 
 ## 6. Prossimi interventi autorizzabili
 
-- **Previo Human Gate su dati reali:** esecuzione Golden Case 1 (Protocollo B o A) su `dossierlex-golden` e classificazione secondo Protocollo Decisionale Post-Golden Case (Scenari A/B/C/D).
-- **Attività tecniche indipendenti già consentite dal mandato continuativo (in assenza di dati reali o in attesa del Golden Reference):** predisposizione delle schede istruttorie di verifica normativa per la **Fase 7 — Validazione giuridica CCII** (senza attivare regole né modificare il comportamento di simulazione) e analisi/ricognizione dell'interfaccia esistente per la **Fase 8**, mantenendo intatta la baseline consolidata `DossierLex_1`.
+- **Stato attuale (STOP deliberato):** nessuna nuova implementazione avviata in attesa dell'approvazione della roadmap e delle decisioni in § 8 di [AUDIT_FUNZIONALE_E_ROADMAP.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_FUNZIONALE_E_ROADMAP.md).
+- **Dopo approvazione Studio:** esecuzione Golden Case reali in `dossierlex-golden`, correzione igiene tecnica Step 0, realizzazione Fase 8 (UX a 6 fasi + Autonomia Metodologica + cutover Fasi 1–5) e Fase 9 (Auth/RBAC/Human Approval autenticato).
 
 ---
 
