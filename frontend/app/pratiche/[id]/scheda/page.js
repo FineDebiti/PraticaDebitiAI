@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getCard, getCase, saveDebtor, createCompany, updateCompany, deleteCompany, uploadDoc, addRealEstate, delRealEstate, addVehicle, delVehicle,
   setPrimaryResidence, openapiSearch, openapiRequests, openapiRequest, companyFill, companyImport, promoteCompany,
-  uploadAer, deleteAer, relatedCases, openRelated, docFileUrl, patchRecord, getEdits, getIndicators,
+  uploadAer, deleteAer, relatedCases, openRelated, docFileUrl, openAuthenticatedBlob, patchRecord, getEdits, getIndicators,
   getIncomeDocuments, getIncomeSummary, runCrossAnalysis, getCrossAnalysis, getPreanalysisReport, reanalyzeCase } from "../../../api";
 import DocumentsPanel from "../../../components/DocumentsPanel";
 import CaseChatDrawer from "../../../components/CaseChatDrawer";
@@ -2836,8 +2836,8 @@ function UploadBox({ caseId, label, onUploaded, docs = [], scope = "", uploadedI
         <div style={{ marginTop: 8 }}>
           {mine.map(doc => (
             <div key={doc.id} style={{ fontSize: 13, padding: "4px 0", borderTop: "1px solid var(--pd-border-soft)" }}>
-              <a href={docFileUrl(caseId, doc.id)} target="_blank" rel="noopener noreferrer"
-                style={{ color: "var(--pd-accent)", fontWeight: 600 }}>{doc.original_filename}</a> — {docStatusBadge(doc.status)}
+              <button type="button" onClick={() => openAuthenticatedBlob(docFileUrl(caseId, doc.id), { filename: doc.original_filename }).catch(() => {})}
+                style={{ color: "var(--pd-accent)", fontWeight: 600, background: "none", border: 0, padding: 0, cursor: "pointer" }}>{doc.original_filename}</button> — {docStatusBadge(doc.status)}
               {doc.doc_type && doc.doc_type !== "da_classificare" ? <span style={{ color: "var(--pd-text-muted)" }}> · {doc.doc_type}</span> : null}
               {doc.error ? <div style={{ color: "var(--pd-danger)", fontSize: 12 }}>{doc.error}</div> : null}
               {["elaborato", "normalizzato"].includes(doc.status) && <span style={{ color: "var(--pd-ok)", fontSize: 12 }}> · dati estratti</span>}
@@ -3246,7 +3246,7 @@ function DualChannelBox({ caseId, taxCode, cfg, docs, uploadedIds, onUploadedId,
         {dup && <div style={{ marginTop: 6, color: "var(--pd-warn)", fontSize: 12, background: "var(--pd-warn-bg)", border: "1px solid var(--pd-border-strong)", borderRadius: 6, padding: "5px 9px" }}>{dup}</div>}
         {mine.map(doc => (
           <div key={doc.id} style={{ fontSize: 12, padding: "3px 0", borderTop: "1px solid var(--pd-border)", marginTop: 4 }}>
-            <a href={docFileUrl(caseId, doc.id)} target="_blank" rel="noopener noreferrer" style={{ color: "var(--pd-accent)", textDecoration: "none" }}>{doc.original_filename}</a>
+            <button type="button" onClick={() => openAuthenticatedBlob(docFileUrl(caseId, doc.id), { filename: doc.original_filename }).catch(() => {})} style={{ color: "var(--pd-accent)", background: "none", border: 0, padding: 0, cursor: "pointer", fontSize: 12 }}>{doc.original_filename}</button>
             {" — "}{docStatusBadge(doc.status)}
             {doc.error ? <div style={{ color: "var(--pd-danger)" }}>{doc.error}</div> : null}
             {["elaborato", "normalizzato"].includes(doc.status) && <span style={{ color: "var(--pd-ok)" }}> valori proposti nei campi sotto</span>}

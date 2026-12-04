@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { createCase, deleteCase, listCases, listEmbedCases } from "../api";
+import { createCase, deleteCase, listCases, listEmbedCases, listSubjects } from "../api";
 
 export const STATUS_TONE = {
   completata: "ok",
@@ -44,6 +44,9 @@ export function Field({ label, children }) {
 }
 
 export function NewCaseForm({
+  subjects = [],
+  selectedSubjectId,
+  setSelectedSubjectId,
   kind,
   changeKind,
   firstName,
@@ -54,6 +57,8 @@ export function NewCaseForm({
   setDenomination,
   tax,
   setTax,
+  vat,
+  setVat,
   taxValid,
   canSubmit,
   err,
@@ -70,26 +75,57 @@ export function NewCaseForm({
           Nuova pratica
         </h2>
       </div>
-      <div className="pd-segmented" role="tablist" aria-label="Tipo cliente">
-        <button type="button" role="tab" aria-selected={kind === "persona"} onClick={() => changeKind("persona")}>Persona fisica</button>
-        <button type="button" role="tab" aria-selected={kind === "azienda"} onClick={() => changeKind("azienda")}>Azienda</button>
-      </div>
+      {subjects.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <Field label="Anagrafica cliente esistente (opzionale — evita reinserimenti)">
+            <select
+              className="pd-select"
+              value={selectedSubjectId}
+              onChange={(e) => { setSelectedSubjectId(e.target.value); setErr(""); }}
+            >
+              <option value="">— Nuovo soggetto / Nuova anagrafica —</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.display_name} · {s.tax_code || s.vat} ({s.cases_count} pratiche)
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
+      {!selectedSubjectId && (
+        <div className="pd-segmented" role="tablist" aria-label="Tipo cliente">
+          <button type="button" role="tab" aria-selected={kind === "persona"} onClick={() => changeKind("persona")}>Persona fisica</button>
+          <button type="button" role="tab" aria-selected={kind === "impresa_individuale"} onClick={() => changeKind("impresa_individuale")}>Impresa individuale</button>
+          <button type="button" role="tab" aria-selected={kind === "azienda"} onClick={() => changeKind("azienda")}>Società</button>
+        </div>
+      )}
       <div className="pd-grid" style={{ marginTop: 18 }}>
-        {kind === "persona" ? (
+        {!selectedSubjectId && kind === "persona" && (
           <>
             <Field label="Nome"><input className="pd-input" value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Inserisci nome" /></Field>
             <Field label="Cognome"><input className="pd-input" value={lastName} onChange={(e) => { setLastName(e.target.value); setErr(""); }} placeholder="Inserisci cognome" /></Field>
             <Field label="Codice fiscale"><input className={taxClass} value={tax} onChange={(e) => { setTax(e.target.value); setErr(""); }} placeholder="XXXXXX00X00X000X" style={tax && !taxValid ? { borderColor: "var(--pd-danger)" } : undefined} /></Field>
           </>
-        ) : (
+        )}
+        {!selectedSubjectId && kind === "impresa_individuale" && (
+          <>
+            <Field label="Nome titolare"><input className="pd-input" value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="Nome titolare" /></Field>
+            <Field label="Cognome titolare"><input className="pd-input" value={lastName} onChange={(e) => { setLastName(e.target.value); setErr(""); }} placeholder="Cognome titolare" /></Field>
+            <Field label="Denominazione ditta (opzionale)"><input className="pd-input" value={denomination} onChange={(e) => { setDenomination(e.target.value); setErr(""); }} placeholder="es. Officina Rossi di Mario Rossi" /></Field>
+            <Field label="Codice fiscale titolare (16 car.)"><input className={taxClass} value={tax} onChange={(e) => { setTax(e.target.value); setErr(""); }} placeholder="XXXXXX00X00X000X" style={tax && !taxValid ? { borderColor: "var(--pd-danger)" } : undefined} /></Field>
+            <Field label="Partita IVA (11 cifre, opzionale)"><input className="pd-input" value={vat} onChange={(e) => { setVat(e.target.value); setErr(""); }} placeholder="00000000000" /></Field>
+          </>
+        )}
+        {!selectedSubjectId && kind === "azienda" && (
           <>
             <Field label="Ragione sociale"><input className="pd-input" value={denomination} onChange={(e) => { setDenomination(e.target.value); setErr(""); }} placeholder="Inserisci ragione sociale" /></Field>
-            <Field label="Partita IVA"><input className={taxClass} value={tax} onChange={(e) => { setTax(e.target.value); setErr(""); }} placeholder="11 cifre" style={tax && !taxValid ? { borderColor: "var(--pd-danger)" } : undefined} /></Field>
+            <Field label="Partita IVA / Codice fiscale società"><input className={taxClass} value={tax} onChange={(e) => { setTax(e.target.value); setErr(""); }} placeholder="11 cifre" style={tax && !taxValid ? { borderColor: "var(--pd-danger)" } : undefined} /></Field>
           </>
         )}
         <button className="pd-btn pd-btn--primary" type="submit" disabled={!canSubmit}>
           <span className="material-symbols-outlined" aria-hidden="true">save</span>
-          Crea anagrafica
+          {selectedSubjectId ? "Apri nuova pratica per anagrafica" : "Crea anagrafica e pratica"}
         </button>
         {err && <div className="pd-badge pd-badge--danger" style={{ justifySelf: "start" }}>{err}</div>}
       </div>
@@ -173,12 +209,20 @@ export function CasesTable({ cases, loading, onDelete, readOnly = false }) {
                         Report
                       </Link>
                       <Link
+                        className="pd-btn pd-btn--primary"
+                        href={`/pratiche/${c.id}`}
+                        style={{ fontSize: 12, padding: "4px 10px", minHeight: 30 }}
+                        title="Apri flusso operativo guidato A→F"
+                      >
+                        Apri Pratica <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>chevron_right</span>
+                      </Link>
+                      <Link
                         className="pd-btn pd-btn--secondary"
                         href={`/pratiche/${c.id}/scheda`}
-                        style={{ fontSize: 12, padding: "4px 10px", minHeight: 30 }}
-                        title="Apri Scheda Cliente Completa"
+                        style={{ fontSize: 12, padding: "4px 8px", minHeight: 30 }}
+                        title="Apri Scheda Dati Completa"
                       >
-                        Scheda <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>chevron_right</span>
+                        Scheda
                       </Link>
                       <button
                         type="button"
@@ -334,11 +378,14 @@ function isValidPiva(v) { return /^[0-9]{11}$/.test(normalizeCf(v)); }
 
 export function PraticheDashboard({ readOnly = false, onLoaded = null, onError = null }) {
   const [cases, setCases] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [kind, setKind] = useState("persona");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [denomination, setDenomination] = useState("");
   const [tax, setTax] = useState("");
+  const [vat, setVat] = useState("");
   const [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const [loading, setLoading] = useState(true);
@@ -349,10 +396,15 @@ export function PraticheDashboard({ readOnly = false, onLoaded = null, onError =
     setLoading(true);
     setLoadErr("");
     try {
-      const list = readOnly ? await listEmbedCases() : await listCases();
+      const [list, subjList] = readOnly
+        ? [await listEmbedCases(), []]
+        : await Promise.all([listCases(), listSubjects().catch(() => [])]);
       if (Array.isArray(list)) {
         setCases(list);
         if (onLoaded) onLoaded(list);
+      }
+      if (Array.isArray(subjList)) {
+        setSubjects(subjList);
       }
     } catch (e) {
       const msg = e?.message || "Impossibile caricare le pratiche.";
@@ -392,29 +444,47 @@ export function PraticheDashboard({ readOnly = false, onLoaded = null, onError =
     setLastName("");
     setDenomination("");
     setTax("");
+    setVat("");
     setErr("");
   }
 
-  const taxValid = kind === "persona" ? isValidPersonaCf(tax) : isValidPiva(tax);
-  const canSubmit = kind === "persona"
+  const taxValid = kind === "azienda" ? isValidPiva(tax) : isValidPersonaCf(tax);
+  const canSubmit = selectedSubjectId
+    ? true
+    : kind === "persona"
     ? !!(lastName.trim() && tax.trim())
+    : kind === "impresa_individuale"
+    ? !!((lastName.trim() || denomination.trim()) && tax.trim())
     : !!(denomination.trim() && tax.trim());
 
   async function add(e) {
     e.preventDefault();
     if (readOnly) return;
     setErr("");
-    if (kind === "persona") {
+    let payload;
+    if (selectedSubjectId) {
+      payload = { subject_id: selectedSubjectId };
+    } else if (kind === "persona") {
       if (!lastName.trim()) { setErr("Il cognome e obbligatorio."); return; }
       if (!isValidPersonaCf(tax)) { setErr("Codice fiscale non valido: servono 16 caratteri."); return; }
+      payload = { client_kind: "persona", first_name: firstName.trim(), last_name: lastName.trim(), client_tax_code: normalizeCf(tax) };
+    } else if (kind === "impresa_individuale") {
+      if (!lastName.trim() && !denomination.trim()) { setErr("Indica almeno il cognome o la denominazione."); return; }
+      if (!isValidPersonaCf(tax)) { setErr("Codice fiscale titolare non valido: servono 16 caratteri."); return; }
+      if (vat.trim() && !isValidPiva(vat)) { setErr("Partita IVA non valida: servono 11 cifre."); return; }
+      payload = {
+        client_kind: "impresa_individuale",
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        denomination: denomination.trim(),
+        client_tax_code: normalizeCf(tax),
+        vat: normalizeCf(vat),
+      };
     } else {
       if (!denomination.trim()) { setErr("La denominazione e obbligatoria."); return; }
       if (!isValidPiva(tax)) { setErr("Partita IVA non valida: servono 11 cifre."); return; }
+      payload = { client_kind: "azienda", denomination: denomination.trim(), client_tax_code: normalizeCf(tax) };
     }
-
-    const payload = kind === "persona"
-      ? { client_kind: "persona", first_name: firstName.trim(), last_name: lastName.trim(), client_tax_code: normalizeCf(tax) }
-      : { client_kind: "azienda", denomination: denomination.trim(), client_tax_code: normalizeCf(tax) };
 
     let res;
     try {
@@ -427,10 +497,12 @@ export function PraticheDashboard({ readOnly = false, onLoaded = null, onError =
       setErr(res?.error || "Impossibile creare la pratica.");
       return;
     }
+    setSelectedSubjectId("");
     setFirstName("");
     setLastName("");
     setDenomination("");
     setTax("");
+    setVat("");
     setKind("persona");
     refresh();
   }
@@ -483,7 +555,28 @@ export function PraticheDashboard({ readOnly = false, onLoaded = null, onError =
         <div className="pd-workspace">
           {!readOnly && (
             <section className="pd-grid" aria-label="Nuova pratica">
-              <NewCaseForm kind={kind} changeKind={changeKind} firstName={firstName} setFirstName={setFirstName} lastName={lastName} setLastName={setLastName} denomination={denomination} setDenomination={setDenomination} tax={tax} setTax={setTax} taxValid={taxValid} canSubmit={canSubmit} err={err} setErr={setErr} add={add} />
+              <NewCaseForm
+                subjects={subjects}
+                selectedSubjectId={selectedSubjectId}
+                setSelectedSubjectId={setSelectedSubjectId}
+                kind={kind}
+                changeKind={changeKind}
+                firstName={firstName}
+                setFirstName={setFirstName}
+                lastName={lastName}
+                setLastName={setLastName}
+                denomination={denomination}
+                setDenomination={setDenomination}
+                tax={tax}
+                setTax={setTax}
+                vat={vat}
+                setVat={setVat}
+                taxValid={taxValid}
+                canSubmit={canSubmit}
+                err={err}
+                setErr={setErr}
+                add={add}
+              />
             </section>
           )}
 

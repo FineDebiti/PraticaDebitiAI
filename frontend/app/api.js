@@ -13,6 +13,7 @@ export function getApiBase() {
 }
 
 let _inMemorySessionToken = "";
+let _inMemoryUserToken = "";
 
 export function setSessionToken(token) {
   const clean = (token || "").trim();
@@ -32,20 +33,113 @@ export function getSessionToken() {
   return _inMemorySessionToken;
 }
 
-export function apiFetch(url, options = {}) {
+export function setUserToken(token) {
+  const clean = (token || "").trim();
+  _inMemoryUserToken = clean;
+  if (typeof window !== "undefined") {
+    if (clean) {
+      window.__DOSSIERLEX_USER_SESSION__ = clean;
+      try { window.sessionStorage.setItem("dossierlex_user_token", clean); } catch {}
+    } else {
+      delete window.__DOSSIERLEX_USER_SESSION__;
+      try { window.sessionStorage.removeItem("dossierlex_user_token"); } catch {}
+    }
+  }
+}
+
+export function clearUserToken() {
+  setUserToken("");
+}
+
+export function getUserToken() {
+  if (!_inMemoryUserToken && typeof window !== "undefined") {
+    const injected = typeof window.__DOSSIERLEX_USER_SESSION__ === "string"
+      ? window.__DOSSIERLEX_USER_SESSION__.trim()
+      : "";
+    if (injected) {
+      _inMemoryUserToken = injected;
+    } else {
+      try {
+        const stored = window.sessionStorage.getItem("dossierlex_user_token") || "";
+        if (stored) _inMemoryUserToken = stored.trim();
+      } catch {}
+    }
+  }
+  return _inMemoryUserToken;
+}
+
+export async function apiFetch(url, options = {}) {
   const nextOptions = {
-    credentials: "same-origin",
+    credentials: "include",
     ...options,
   };
+  const headers = new Headers(options.headers || {});
   const sessionToken = getSessionToken();
-  if (sessionToken) {
-    const headers = new Headers(options.headers || {});
-    if (!headers.has("X-DossierLex-Session")) {
-      headers.set("X-DossierLex-Session", sessionToken);
-    }
-    nextOptions.headers = headers;
+  if (sessionToken && !headers.has("X-DossierLex-Session")) {
+    headers.set("X-DossierLex-Session", sessionToken);
   }
-  return fetch(url, nextOptions);
+  const userToken = getUserToken();
+  if (userToken) {
+    if (!headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${userToken}`);
+    }
+    if (!headers.has("X-DossierLex-User-Session")) {
+      headers.set("X-DossierLex-User-Session", userToken);
+    }
+  }
+  nextOptions.headers = headers;
+  const response = await fetch(url, nextOptions);
+  if (
+    response.status === 401
+    && typeof window !== "undefined"
+    && !String(url).includes("/api/auth/login")
+    && !String(url).includes("/api/auth/bootstrap")
+    && !String(url).includes("/api/auth/bootstrap-status")
+  ) {
+    window.dispatchEvent(new CustomEvent("dossierlex-auth-required"));
+  }
+  return response;
+}
+
+async function _readErrorDetail(res, fallback) {
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
+    if (body?.detail && typeof body.detail === "object") {
+      return body.detail.message || body.detail.code || fallback;
+    }
+    if (Array.isArray(body?.detail) && body.detail[0]?.msg) return body.detail[0].msg;
+    if (body?.message) return body.message;
+  } catch {}
+  return fallback;
+}
+
+export async function openAuthenticatedBlob(urlOrPath, { download = false, filename = "documento.pdf" } = {}) {
+  const url = String(urlOrPath || "").startsWith("/")
+    ? `${getApiBase()}${urlOrPath}`
+    : String(urlOrPath || "");
+  const res = await apiFetch(url, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(await _readErrorDetail(res, `Errore apertura file (HTTP ${res.status})`));
+  }
+  const disp = res.headers.get("Content-Disposition") || "";
+  const match = /filename="?([^";]+)"?/i.exec(disp);
+  const resolvedName = (match && match[1]) ? match[1] : filename;
+  const blob = await res.blob();
+  const blobUrl = window.URL.createObjectURL(blob);
+  if (download) {
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = resolvedName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  } else {
+    window.open(blobUrl, "_blank", "noopener,noreferrer");
+  }
+  window.setTimeout(() => {
+    try { window.URL.revokeObjectURL(blobUrl); } catch {}
+  }, 60000);
 }
 
 export async function listCases() {
@@ -456,5 +550,194 @@ export async function confirmCaseProtocol(caseId, payload) {
     try { detail = (await r.json()).detail || detail; } catch {}
     throw new Error(detail);
   }
+  return r.json();
+}
+
+// ---------- Autenticazione Locale & Utenti (Fase 9A) ----------
+export async function getBootstrapStatus() {
+  const r = await apiFetch(`${getApiBase()}/api/auth/bootstrap-status`, { cache: "no-store" });
+  if (!r.ok) return { bootstrap_required: false, auth_enforced: false, users_count: 0 };
+  return r.json();
+}
+
+export async function bootstrapAdmin(payload) {
+  const r = await apiFetch(`${getApiBase()}/api/auth/bootstrap`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore creazione primo amministratore"));
+  const data = await r.json();
+  if (data?.access_token) setUserToken(data.access_token);
+  return data;
+}
+
+export async function loginUser(payload) {
+  const r = await apiFetch(`${getApiBase()}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Credenziali non valide"));
+  const data = await r.json();
+  if (data?.access_token) setUserToken(data.access_token);
+  return data;
+}
+
+export async function logoutUser() {
+  try {
+    await apiFetch(`${getApiBase()}/api/auth/logout`, { method: "POST" });
+  } finally {
+    clearUserToken();
+  }
+}
+
+export async function getCurrentUser() {
+  const r = await apiFetch(`${getApiBase()}/api/auth/me`, { cache: "no-store" });
+  if (r.status === 401) return { authenticated: false, status: 401 };
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore verifica sessione"));
+  return r.json();
+}
+
+export async function changePassword(payload) {
+  const r = await apiFetch(`${getApiBase()}/api/auth/change-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore cambio password"));
+  return r.json();
+}
+
+export async function listUsers() {
+  const r = await apiFetch(`${getApiBase()}/api/auth/users`, { cache: "no-store" });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Accesso negato o errore elenco utenti"));
+  return r.json();
+}
+
+export async function createUser(payload) {
+  const r = await apiFetch(`${getApiBase()}/api/auth/users`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore creazione utente"));
+  return r.json();
+}
+
+export async function updateUser(userId, payload) {
+  const r = await apiFetch(`${getApiBase()}/api/auth/users/${userId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore aggiornamento utente"));
+  return r.json();
+}
+
+// ---------- Anagrafiche Riusabili (Subject), Upload Batch & Orchestratore (Fase 8 / 9B) ----------
+export async function listSubjects(q = "") {
+  const qs = q ? `?q=${encodeURIComponent(q)}` : "";
+  const r = await apiFetch(`${getApiBase()}/api/subjects${qs}`, { cache: "no-store" });
+  if (!r.ok) return [];
+  return r.json();
+}
+
+export async function createSubject(payload) {
+  const r = await apiFetch(`${getApiBase()}/api/subjects`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore salvataggio anagrafica"));
+  return r.json();
+}
+
+export async function updateSubject(subjectId, payload) {
+  const r = await apiFetch(`${getApiBase()}/api/subjects/${subjectId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore aggiornamento anagrafica"));
+  return r.json();
+}
+
+export async function patchCase(caseId, payload) {
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore aggiornamento pratica"));
+  return r.json();
+}
+
+export async function uploadDocumentsBatch(caseId, files, docType = "") {
+  const fd = new FormData();
+  for (const f of files) {
+    fd.append("files", f);
+  }
+  if (docType) fd.append("doc_type", docType);
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/documents/batch`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, `Errore caricamento multiplo (${r.status})`));
+  return r.json();
+}
+
+export async function getCaseWorkspace(caseId, refresh = false) {
+  const qs = refresh ? "?refresh=true" : "";
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/workspace${qs}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore caricamento workspace pratica"));
+  return r.json();
+}
+
+export async function runAutonomousAnalysis(caseId, payload = {}) {
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/run-autonomous-analysis`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore esecuzione analisi automatica"));
+  return r.json();
+}
+
+export async function clarifyCase(caseId, payload) {
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/clarify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore salvataggio chiarimento"));
+  return r.json();
+}
+
+export async function listUnifiedDossiers(caseId) {
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/unified-dossier/versions`, { cache: "no-store" });
+  if (!r.ok) return [];
+  return r.json();
+}
+
+export async function getUnifiedDossier(caseId, version) {
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/unified-dossier/${version}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore caricamento snapshot Dossier Unico"));
+  return r.json();
+}
+
+export async function submitHumanApproval(caseId, version, payload) {
+  const r = await apiFetch(`${getApiBase()}/api/cases/${caseId}/unified-dossier/${version}/human-approval`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore registrazione approvazione professionale"));
+  return r.json();
+}
+
+export async function getCciiReviewPack() {
+  const r = await apiFetch(`${getApiBase()}/api/ccii/review-pack`, { cache: "no-store" });
+  if (!r.ok) throw new Error(await _readErrorDetail(r, "Errore caricamento schede CCII"));
   return r.json();
 }

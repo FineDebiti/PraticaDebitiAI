@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { deleteDoc, docFileUrl, getCase, uploadDoc } from "../api";
+import { deleteDoc, docFileUrl, getCase, openAuthenticatedBlob, uploadDoc } from "../api";
 
 const DOC_TYPE_LABELS = {
   busta_paga: "Busta paga / Cedolino",
@@ -380,14 +380,13 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
                           description
                         </span>
                         <div>
-                          <a
-                            href={docFileUrl(caseId, d.id)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ fontWeight: 700, color: "var(--pd-primary)", fontSize: 14 }}
+                          <button
+                            type="button"
+                            onClick={() => openAuthenticatedBlob(docFileUrl(caseId, d.id), { filename: d.original_filename }).catch(() => {})}
+                            style={{ fontWeight: 700, color: "var(--pd-primary)", fontSize: 14, background: "none", border: 0, padding: 0, cursor: "pointer", textAlign: "left" }}
                           >
                             {d.original_filename}
-                          </a>
+                          </button>
                           <div className="pd-faint" style={{ fontSize: 12, marginTop: 2 }}>
                             Acquisito: {d.created_at ? String(d.created_at).slice(0, 10) : "—"}
                             {d.num_pages ? ` · ${d.num_pages} pag.` : ""}
@@ -426,16 +425,15 @@ export default function DocumentsPanel({ caseId, onProcessed }) {
                       </div>
                     </td>
                     <td className="pd-num">
-                      <a
+                      <button
+                        type="button"
                         className="pd-icon-btn"
-                        href={docFileUrl(caseId, d.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        onClick={() => openAuthenticatedBlob(docFileUrl(caseId, d.id), { filename: d.original_filename }).catch(() => {})}
                         title={`Apri PDF originale: ${d.original_filename}`}
                         aria-label={`Apri ${d.original_filename}`}
                       >
                         <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
-                      </a>{" "}
+                      </button>{" "}
                       <button
                         type="button"
                         onClick={() => onDelete(d)}

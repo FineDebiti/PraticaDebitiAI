@@ -6,6 +6,7 @@ import {
   getPreanalysisReportPdfUrl,
   getTechnicalDossierPdfUrl,
   getAuditExportUrl,
+  openAuthenticatedBlob,
 } from "../../../api";
 
 function eurFull(v) {
@@ -742,7 +743,8 @@ export function FinalReport({ caseId, indicators, debtor, card, docs, edits, tit
     if (!caseId) return;
     const url = getPreanalysisReportPdfUrl(caseId, printOrientation, action);
     if (action === "inline") {
-      window.open(url, "_blank", "noopener,noreferrer");
+      openAuthenticatedBlob(url, { download: false, filename: `Relazione_Preanalisi_${caseId.slice(0, 8)}.pdf` })
+        .catch((err) => setExportError(err?.message || "Errore apertura PDF"));
       return;
     }
     _downloadFromApi(url, `Relazione_Preanalisi_${caseId.slice(0, 8)}.pdf`, setExportBusy, setExportError);
@@ -752,7 +754,8 @@ export function FinalReport({ caseId, indicators, debtor, card, docs, edits, tit
     if (!caseId) return;
     const url = getTechnicalDossierPdfUrl(caseId, action);
     if (action === "inline") {
-      window.open(url, "_blank", "noopener,noreferrer");
+      openAuthenticatedBlob(url, { download: false, filename: `Dossier_Tecnico_Audit_${caseId.slice(0, 8)}.pdf` })
+        .catch((err) => setExportError(err?.message || "Errore apertura PDF"));
       return;
     }
     _downloadFromApi(url, `Dossier_Tecnico_Audit_${caseId.slice(0, 8)}.pdf`, setExportBusy, setExportError);
@@ -913,17 +916,15 @@ export function FinalReport({ caseId, indicators, debtor, card, docs, edits, tit
               </p>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <a
-                href={caseId ? getPreanalysisReportPdfUrl(caseId, printOrientation, "inline") : "#"}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => handleExportPdf("inline")}
                 className="pd-btn pd-btn--secondary"
                 title="Visualizza il PDF vettoriale della Relazione Cliente (7 pagg.)"
-                style={{ textDecoration: "none" }}
               >
                 <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
                 Apri Relazione PDF
-              </a>
+              </button>
               <button
                 type="button"
                 className="pd-btn pd-btn--primary"
@@ -952,17 +953,16 @@ export function FinalReport({ caseId, indicators, debtor, card, docs, edits, tit
               </p>
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "nowrap", alignItems: "center" }}>
-              <a
-                href={caseId ? getTechnicalDossierPdfUrl(caseId, "inline") : "#"}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => handleExportDossierPdf("inline")}
                 className="pd-btn pd-btn--secondary"
                 title="Apri anteprima PDF del Dossier Tecnico Audit (7 pagg.)"
-                style={{ borderColor: "#0284c7", color: "#0284c7", textDecoration: "none" }}
+                style={{ borderColor: "#0284c7", color: "#0284c7" }}
               >
                 <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
                 Apri PDF Audit
-              </a>
+              </button>
               <button
                 type="button"
                 className="pd-btn pd-btn--secondary"

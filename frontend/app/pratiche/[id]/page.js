@@ -1,7 +1,5 @@
-import { redirect } from "next/navigation";
+import CaseWorkspaceAtoF from "../../components/CaseWorkspaceAtoF";
 
-// La pagina pratica non esiste più come pagina a sé: la scheda cliente è ora
-// la pagina centrale (con i documenti nel pannello laterale). Reindirizziamo.
-export default function CaseRedirect({ params }) {
-  redirect(`/pratiche/${params.id}/scheda`);
+export default function CasePage({ params }) {
+  return <CaseWorkspaceAtoF caseId={params.id} />;
 }

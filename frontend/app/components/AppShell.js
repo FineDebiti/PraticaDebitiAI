@@ -3,10 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { listCases, checkHealth } from "../api";
+import {
+  listCases,
+  checkHealth,
+  clearUserToken,
+  getBootstrapStatus,
+  getCurrentUser,
+  logoutUser,
+} from "../api";
+import { AuthScreen, ChangePasswordModal, UserManagementModal } from "./AuthPanels";
 
 const NAV = [
   { id: "pratiche", icon: "gavel", label: "Pratiche", baseHref: "/" },
+  { id: "flusso", icon: "checklist", label: "Flusso A→F", baseHref: "/flusso" },
   { id: "dati", icon: "database", label: "Dati economici", baseHref: "/dati-economici" },
   { id: "valutazione", icon: "analytics", label: "Valutazione econometrica", baseHref: "/valutazione" },
   { id: "report", icon: "description", label: "Report", baseHref: "/report" },
@@ -21,12 +30,55 @@ function AppShellInner({ children }) {
   const [isBackendOnline, setIsBackendOnline] = useState(true);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showUsersModal, setShowUsersModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [authState, setAuthState] = useState("checking"); // "checking" | "bootstrap" | "login" | "ready"
+  const [authUser, setAuthUser] = useState(null);
 
   // Extract caseId from URL: either ?caseId= or /pratiche/[id]/...
   const caseIdFromQuery = searchParams.get("caseId");
   const caseIdFromPath = pathname.match(/^\/pratiche\/([^/]+)/)?.[1] || null;
   const activeCaseId = caseIdFromQuery || caseIdFromPath || "";
+
+  async function verifyAuthSession() {
+    if (isEmbed) {
+      setAuthState("ready");
+      return;
+    }
+    try {
+      const boot = await getBootstrapStatus();
+      const me = await getCurrentUser();
+      if (me?.status === 401) {
+        clearUserToken();
+        setAuthUser(null);
+        setAuthState(boot?.bootstrap_required ? "bootstrap" : "login");
+        return;
+      }
+      if (!me?.authenticated && boot?.bootstrap_required && boot?.auth_enforced) {
+        setAuthUser(null);
+        setAuthState("bootstrap");
+        return;
+      }
+      setAuthUser(me || null);
+      setAuthState("ready");
+    } catch {
+      setAuthState("ready");
+    }
+  }
+
+  useEffect(() => {
+    verifyAuthSession();
+    if (typeof window === "undefined" || isEmbed) return;
+    const onAuthReq = async () => {
+      clearUserToken();
+      setAuthUser(null);
+      const boot = await getBootstrapStatus().catch(() => ({}));
+      setAuthState(boot?.bootstrap_required ? "bootstrap" : "login");
+    };
+    window.addEventListener("dossierlex-auth-required", onAuthReq);
+    return () => window.removeEventListener("dossierlex-auth-required", onAuthReq);
+  }, [isEmbed]);
 
   useEffect(() => {
     if (isEmbed) return;
@@ -79,12 +131,32 @@ function AppShellInner({ children }) {
     );
   }
 
+  if (authState === "checking") {
+    return (
+      <div className="pd-app" style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        Verifica sessione in corso...
+      </div>
+    );
+  }
+
+  if (authState === "bootstrap" || authState === "login") {
+    return (
+      <AuthScreen
+        mode={authState}
+        onSuccess={async () => {
+          await verifyAuthSession();
+        }}
+      />
+    );
+  }
+
   const activeCase = cases.find(c => c.id === activeCaseId);
 
   // Build nav href: if a case is selected, direct to the appropriate section of the practice
   function getNavHref(item) {
     if (item.id === "pratiche") return "/";
     if (activeCaseId) {
+      if (item.id === "flusso") return `/pratiche/${activeCaseId}`;
       if (item.id === "dati") return `/pratiche/${activeCaseId}/scheda`;
       if (item.id === "valutazione") return `/pratiche/${activeCaseId}/scheda/econometria`;
       if (item.id === "report") return `/pratiche/${activeCaseId}/scheda/report`;
@@ -97,6 +169,9 @@ function AppShellInner({ children }) {
     if (item.id === "pratiche") {
       return pathname === "/" || (pathname.startsWith("/pratiche") && !activeCaseId);
     }
+    if (item.id === "flusso") {
+      return Boolean(activeCaseId && pathname === `/pratiche/${activeCaseId}`);
+    }
     if (item.id === "report") {
       return pathname.includes("/report");
     }
@@ -107,6 +182,7 @@ function AppShellInner({ children }) {
       return (
         pathname.startsWith("/dati-economici") ||
         (pathname.startsWith("/pratiche") &&
+          pathname.includes("/scheda") &&
           !pathname.includes("/report") &&
           !pathname.includes("/econometria") &&
           !pathname.includes("/valutazione"))
@@ -243,7 +319,61 @@ function AppShellInner({ children }) {
             </div>
           </div>
 
-          <div className="app-topbar__actions">
+          <div className="app-topbar__actions" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {authUser?.authenticated ? (
+              <>
+                <span className="pd-badge pd-badge--info" title={`Utente autenticato: ${authUser.username}`}>
+                  {authUser.full_name || authUser.username} · {authUser.role}
+                </span>
+                {authUser.role === "Amministratore" && (
+                  <button
+                    type="button"
+                    className="pd-btn pd-btn--secondary"
+                    style={{ fontSize: 12, padding: "4px 10px" }}
+                    onClick={() => setShowUsersModal(true)}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>group</span>
+                    Utenti
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pd-btn pd-btn--ghost"
+                  style={{ fontSize: 12, padding: "4px 8px" }}
+                  onClick={() => setShowPasswordModal(true)}
+                  title="Cambia password"
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>key</span>
+                </button>
+                <button
+                  type="button"
+                  className="pd-btn pd-btn--ghost"
+                  style={{ fontSize: 12, padding: "4px 8px" }}
+                  onClick={async () => {
+                    await logoutUser();
+                    setAuthUser(null);
+                    setAuthState("login");
+                  }}
+                  title="Esci dalla sessione"
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>logout</span>
+                  Esci
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="pd-btn pd-btn--secondary"
+                style={{ fontSize: 12, padding: "4px 10px" }}
+                onClick={async () => {
+                  const boot = await getBootstrapStatus().catch(() => ({}));
+                  setAuthState(boot?.bootstrap_required ? "bootstrap" : "login");
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>login</span>
+                Accedi
+              </button>
+            )}
             <span className={`pd-badge pd-badge--${isBackendOnline ? "ok" : "danger"}`}>
               {isBackendOnline ? "Sistema Operativo" : "Backend Disconnesso"}
             </span>
@@ -359,6 +489,8 @@ function AppShellInner({ children }) {
           </div>
         </div>
       )}
+      {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}
+      {showUsersModal && <UserManagementModal onClose={() => setShowUsersModal(false)} />}
     </div>
   );
 }
