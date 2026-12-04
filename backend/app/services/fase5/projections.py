@@ -18,7 +18,7 @@ def _client_watermark_for(dossier: UnifiedPreanalysisDossier) -> tuple[bool, boo
         sec10.identity_authenticated
         and sec10.delivery_authorization.authorized
         and dossier.dossier_meta.source_state_current_match
-        and sec10.approval_status == "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+        and sec10.approval_status == "APPROVATO_CON_IDENTITA_AUTENTICATA"
     )
     if not dossier.dossier_meta.source_state_current_match:
         return (
@@ -157,11 +157,17 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
 
     prof_notes_for_client: str | None = None
     if (
-        sec10.approval_status == "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
+        sec10.approval_status in ("APPROVATO_USO_INTERNO_NON_AUTENTICATO", "APPROVATO_CON_IDENTITA_AUTENTICATA")
         and dossier.dossier_meta.source_state_current_match
         and sec11.note_professionali_approvate
     ):
         prof_notes_for_client = sec11.note_professionali_approvate
+
+    approved_by_display: str | None = None
+    if client_release_authorized and sec10.professionista_dichiarato:
+        role_txt = f" ({sec10.authenticated_role})" if sec10.authenticated_role else ""
+        date_txt = f" il {sec10.approved_at[:10]}" if sec10.approved_at else ""
+        approved_by_display = f"{sec10.professionista_dichiarato}{role_txt}{date_txt}"
 
     short_ref = dossier.dossier_meta.dossier_sha256[:12]
     legal_disclaimer = (
@@ -213,5 +219,6 @@ def project_client_view(dossier: UnifiedPreanalysisDossier) -> ClientSummaryView
         ai_note_disclosed=ai_note_disclosed,
         next_steps=list(sec11.prossimi_passi_istruttori),
         professional_notes_for_client=prof_notes_for_client,
+        approved_by_display=approved_by_display,
         legal_disclaimer=legal_disclaimer,
     )

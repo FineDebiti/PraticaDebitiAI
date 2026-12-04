@@ -101,12 +101,12 @@ def record_unified_dossier_approval_endpoint(
     case_id: str,
     version: int,
     body: UnifiedDossierApprovalIn,
-    _principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)),
+    principal: AuthPrincipal = Depends(require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)),
     db: Session = Depends(get_db),
 ):
     """Registra una decisione Human Approval append-only vincolata a versione, dossier_sha256 e stato fonti."""
     assert_fase5_enabled()
-    return record_human_approval(db, case_id, version, body)
+    return record_human_approval(db, case_id, version, body, principal=principal)
 
 
 @router.get("/cases/{case_id}/unified-dossier/{version}/technical-pdf")

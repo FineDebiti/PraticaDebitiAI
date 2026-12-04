@@ -26,11 +26,14 @@ DataStatus = Literal[
 ApprovalStatus = Literal[
     "IN_ATTESA",
     "APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+    "APPROVATO_CON_IDENTITA_AUTENTICATA",
     "RESPINTO_DA_INTEGRARE",
 ]
 PublicationStatus = Literal[
     "BOZZA_INTERNA_NON_APPROVATA",
     "APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+    "APPROVATO_INTERNO_AUTENTICATO",
+    "APPROVATO_CON_CONSEGNA_CLIENTE",
     "RESPINTO_DA_INTEGRARE",
     "SUPERATO_DA_FONTI_AGGIORNATE",
 ]
@@ -39,6 +42,9 @@ DEFAULT_IDENTITY_DISCLAIMER = (
     "Identità operatore non autenticata (nessun sistema login/RBAC attivo): "
     "l'approvazione ha valore esclusivamente interno di tracciamento istruttorio e "
     "NON abilita l'emissione finale autenticata verso il cliente."
+)
+AUTHENTICATED_IDENTITY_DISCLAIMER = (
+    "Identità del professionista verificata mediante sessione applicativa locale autenticata."
 )
 DEFAULT_CCII_PENDING_DISCLAIMER = (
     "Il riconoscimento delle regole CCII in stato PENDING_APPROVAL costituisce mera presa d'atto "
@@ -327,7 +333,10 @@ class HumanApprovalState(StrictDossierModel):
     approved_dossier_sha256: Optional[str] = None
     approved_source_state_fingerprint: Optional[str] = None
     professionista_dichiarato: Optional[str] = None
-    identity_authenticated: Literal[False] = False
+    identity_authenticated: bool = False
+    authenticated_user_id: Optional[str] = None
+    authenticated_username: Optional[str] = None
+    authenticated_role: Optional[str] = None
     identity_disclaimer: str = DEFAULT_IDENTITY_DISCLAIMER
     approved_at: Optional[str] = None
     anomalies_acknowledgement: AnomaliesAcknowledgement = Field(default_factory=AnomaliesAcknowledgement)
@@ -395,8 +404,8 @@ class CurrentApprovalOverlay(StrictDossierModel):
     current_publication_status: PublicationStatus = "BOZZA_INTERNA_NON_APPROVATA"
     approval_events_count: int = 0
     latest_approval_event_id: Optional[str] = None
-    identity_authenticated: Literal[False] = False
-    client_release_authorized: Literal[False] = False
+    identity_authenticated: bool = False
+    client_release_authorized: bool = False
 
 
 class UnifiedPreanalysisDossier(StrictDossierModel):
@@ -466,6 +475,7 @@ class ClientSummaryView(StrictDossierModel):
     ai_note_disclosed: Optional[str] = None
     next_steps: list[str] = Field(default_factory=list)
     professional_notes_for_client: Optional[str] = None
+    approved_by_display: Optional[str] = None
     legal_disclaimer: str
 
 
@@ -476,7 +486,11 @@ class UnifiedDossierGenerateIn(StrictDossierModel):
 
 class UnifiedDossierApprovalIn(StrictDossierModel):
     professionista_dichiarato: str
-    decision: Literal["APPROVATO_USO_INTERNO_NON_AUTENTICATO", "RESPINTO_DA_INTEGRARE"]
+    decision: Literal[
+        "APPROVATO_USO_INTERNO_NON_AUTENTICATO",
+        "APPROVATO_CON_IDENTITA_AUTENTICATA",
+        "RESPINTO_DA_INTEGRARE",
+    ]
     expected_dossier_sha256: str
     anomalies_acknowledged_codes: list[str] = Field(default_factory=list)
     anomalies_notes: str = ""

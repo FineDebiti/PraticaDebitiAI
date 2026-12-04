@@ -752,6 +752,14 @@ def render_client_summary_pdf(
     pdf.section_heading("CONCLUSIONI", "Prossimi passi e avvertenza finale", accent_rgb=COLOR_OLIVE)
     if client_view.professional_notes_for_client:
         pdf.paragraph(client_view.professional_notes_for_client, bold_prefix="Note dello Studio")
+    if client_view.approved_by_display and not client_view.is_draft:
+        pdf.info_box(
+            "APPROVAZIONE PROFESSIONALE VERIFICATA",
+            f"Relazione validata per la consegna al cliente da: {client_view.approved_by_display}. "
+            "Resta fermo che ogni ipotesi di strumento CCII è soggetta a riserva normativa fino all'attivazione approvata.",
+            bg_rgb=COLOR_BG_LIGHT,
+            txt_rgb=COLOR_OLIVE,
+        )
     pdf.bullets(client_view.next_steps)
     pdf.info_box("AVVERTENZA LEGALE E TRACCIABILITÀ", client_view.legal_disclaimer, bg_rgb=COLOR_BG_LIGHT, txt_rgb=COLOR_OLIVE)
 

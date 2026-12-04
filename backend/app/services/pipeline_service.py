@@ -156,6 +156,16 @@ def process_document_pipeline(db: Session, document_id: str) -> Document:
         doc.error = ""
         db.commit()
         db.refresh(doc)
+        try:
+            from app.services.orchestrator import maybe_trigger_post_upload_orchestration
+
+            maybe_trigger_post_upload_orchestration(db, doc.case_id)
+        except Exception as orch_exc:
+            logger.warning(
+                "Orchestrazione automatica post-upload non completata per pratica %s: %s",
+                doc.case_id,
+                orch_exc,
+            )
         return doc
 
     except Exception as e:

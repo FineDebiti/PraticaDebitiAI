@@ -7,11 +7,16 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.config import settings
-from app.models import Case, Document, Organization
-from app.schemas.dto import CaseCreate, CaseOut, CaseDetail, DocumentOut
+from app.models import Case, Company, Debtor, Document, FieldEdit, Organization, Subject
+from app.schemas.dto import CaseCreate, CaseDetail, CaseOut, CaseUpdate, DocumentOut
 from app.workers.tasks import process_document
 from app.services import fiscal_code as fc
 from app.services import ticket_auth
+from app.services.subject_service import (
+    SUBJECT_KIND_TO_CLIENT_TYPE,
+    find_or_create_subject,
+    normalize_vat,
+)
 from app.services.auth_guard import (
     ROLE_ADMIN,
     ROLE_PROFESSIONAL,
@@ -34,44 +39,127 @@ def create_case(
     _principal: AuthPrincipal = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
-    """Crea la pratica E il debitore (unica fonte di verita per i dati anagrafici).
-    Gestisce persona fisica (nome+cognome+CF) e azienda (denominazione+P.IVA)."""
-    from app.models import Debtor
+    """Crea la pratica, collega/crea l'anagrafica riusabile (`Subject`) e inizializza `Debtor`/`Company`."""
+    subj: Subject | None = None
+    norm_vat = normalize_vat(payload.vat)
+    if (payload.subject_id or "").strip():
+        subj = db.get(Subject, payload.subject_id.strip())
+        if not subj:
+            raise HTTPException(404, "Anagrafica collegata non trovata.")
+        cf = subj.tax_code or subj.vat
+        norm_vat = subj.vat or norm_vat
+        subject_kind = subj.subject_kind
+        first = subj.first_name or ""
+        last = subj.last_name or ""
+        denom = subj.company_name or ""
+        display_name = subj.display_name
+        legal_hint = payload.legal_form_hint or subj.legal_form_hint or ""
+    else:
+        cf = fc.normalize(payload.client_tax_code)
+        if not cf:
+            raise HTTPException(422, "Il codice fiscale / partita IVA e obbligatorio.")
+        if not fc.is_valid_format(cf):
+            raise HTTPException(422, "Codice fiscale/P.IVA non valido: 16 caratteri (persona) o 11 cifre (azienda).")
 
-    # Il codice fiscale / P.IVA e il PUNTO FERMO: obbligatorio e validato.
-    cf = fc.normalize(payload.client_tax_code)
-    if not cf:
-        raise HTTPException(422, "Il codice fiscale / partita IVA e obbligatorio.")
-    if not fc.is_valid_format(cf):
-        raise HTTPException(422, "Codice fiscale/P.IVA non valido: 16 caratteri (persona) o 11 cifre (azienda).")
+        raw_kind = (payload.client_kind or "persona").strip()
+        if raw_kind in ("impresa_individuale", "ditta_individuale"):
+            subject_kind = "impresa_individuale"
+        elif raw_kind in ("azienda", "societa"):
+            subject_kind = "societa"
+        else:
+            subject_kind = "persona_fisica"
 
-    kind = payload.client_kind if payload.client_kind in ("persona", "azienda") else "persona"
-    if kind == "persona":
-        last = (payload.last_name or "").strip()
         first = (payload.first_name or "").strip()
-        if not last:
-            raise HTTPException(422, "Il cognome e obbligatorio per una persona fisica.")
-        display_name = f"{first} {last}".strip()
-        debtor_kwargs = dict(first_name=first, last_name=last, tax_code=cf, client_type="privato")
-    else:  # azienda
+        last = (payload.last_name or "").strip()
         denom = (payload.denomination or "").strip()
-        if not denom:
-            raise HTTPException(422, "La denominazione e obbligatoria per un'azienda.")
-        display_name = denom
-        # per l'azienda mettiamo la denominazione in last_name cosi _full_name la usa come $0
-        debtor_kwargs = dict(first_name="", last_name=denom, tax_code=cf, client_type="societa")
+        legal_hint = (payload.legal_form_hint or "").strip()
+
+        if subject_kind == "persona_fisica":
+            if not last:
+                raise HTTPException(422, "Il cognome e obbligatorio per una persona fisica.")
+            display_name = f"{first} {last}".strip()
+        elif subject_kind == "impresa_individuale":
+            if not last and not denom:
+                raise HTTPException(422, "Per un'impresa individuale sono richiesti almeno il cognome o la denominazione.")
+            person_part = f"{first} {last}".strip()
+            display_name = f"{denom} ({person_part})".strip() if (denom and person_part and denom.lower() != person_part.lower()) else (denom or person_part)
+        else:
+            if not denom:
+                raise HTTPException(422, "La denominazione e obbligatoria per un'azienda.")
+            display_name = denom
+
+    client_type = SUBJECT_KIND_TO_CLIENT_TYPE.get(subject_kind, "privato")
+    if subject_kind == "societa":
+        debtor_kwargs = dict(first_name="", last_name=denom or display_name, tax_code=cf, client_type="societa")
+    else:
+        debtor_kwargs = dict(
+            first_name=first,
+            last_name=last or denom or display_name,
+            tax_code=cf,
+            client_type=client_type,
+        )
 
     org = db.query(Organization).first()
     if not org:
-        org = Organization(); db.add(org); db.commit()
-    code = payload.code or f"PRAT-{uuid.uuid4().hex[:6].upper()}"
+        org = Organization()
+        db.add(org)
+        db.commit()
+
+    if subj is None:
+        subj = find_or_create_subject(
+            db,
+            subject_kind=subject_kind,
+            first_name=first,
+            last_name=last,
+            company_name=denom,
+            display_name=display_name,
+            tax_code=cf,
+            vat=norm_vat,
+            legal_form_hint=legal_hint,
+            organization_id=org.id,
+        )
+
+    code = (payload.code or "").strip() or f"PRAT-{uuid.uuid4().hex[:6].upper()}"
     case = Case(
-        organization_id=org.id, code=code, client_name=display_name,
-        client_tax_code=cf, notes=payload.notes,
+        organization_id=org.id,
+        subject_id=subj.id,
+        code=code,
+        client_name=display_name,
+        client_tax_code=cf,
+        notes=payload.notes or "",
+        priority=payload.priority if payload.priority in ("bassa", "media", "alta") else "media",
+        referent=(payload.referent or "").strip(),
+        tags=(payload.tags or "").strip(),
+        next_deadline=(payload.next_deadline or "").strip(),
     )
     db.add(case)
-    db.flush()  # serve l'id per il debtor
-    db.add(Debtor(case_id=case.id, **debtor_kwargs))  # crea SUBITO il debitore
+    db.flush()
+    db.add(Debtor(case_id=case.id, **debtor_kwargs))
+    if subject_kind == "impresa_individuale":
+        db.add(
+            Company(
+                case_id=case.id,
+                role="cliente",
+                name=denom or display_name,
+                legal_form=legal_hint or "Impresa individuale",
+                company_type="impresa_individuale",
+                tax_code=cf,
+                vat=norm_vat or (cf if len(cf) == 11 else ""),
+                source_document_id="",
+            )
+        )
+    elif subject_kind == "societa":
+        db.add(
+            Company(
+                case_id=case.id,
+                role="cliente",
+                name=denom or display_name,
+                legal_form=legal_hint,
+                tax_code=cf,
+                vat=norm_vat or (cf if len(cf) == 11 else ""),
+                source_document_id="",
+            )
+        )
     db.commit()
     db.refresh(case)
     return case
@@ -191,6 +279,46 @@ def get_case(
     return case
 
 
+@router.patch("/cases/{case_id}", response_model=CaseOut)
+def update_case(
+    case_id: str,
+    payload: CaseUpdate,
+    principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
+    """Aggiorna i metadati organizzativi della pratica e registra ogni modifica in FieldEdit."""
+    case = db.get(Case, case_id)
+    if not case:
+        raise HTTPException(404, "Pratica non trovata")
+
+    updates = payload.model_dump(exclude_unset=True)
+    if "priority" in updates and updates["priority"] not in ("bassa", "media", "alta"):
+        raise HTTPException(422, "Priorita non valida: usa bassa, media o alta.")
+    if "subject_id" in updates and updates["subject_id"]:
+        if not db.get(Subject, updates["subject_id"]):
+            raise HTTPException(404, "Anagrafica collegata non trovata.")
+
+    for field, new_val in updates.items():
+        old_val = getattr(case, field, None)
+        if old_val != new_val:
+            setattr(case, field, new_val)
+            db.add(
+                FieldEdit(
+                    case_id=case.id,
+                    entity_type="case",
+                    entity_id=case.id,
+                    field=field,
+                    old_value="" if old_val is None else str(old_val),
+                    new_value="" if new_val is None else str(new_val),
+                    operator=principal.username,
+                    reason="Aggiornamento scheda pratica",
+                )
+            )
+    db.commit()
+    db.refresh(case)
+    return case
+
+
 @router.delete("/cases/{case_id}")
 def delete_case(
     case_id: str,
@@ -235,6 +363,55 @@ def delete_case(
     return {"ok": True, "message": f"Pratica #{case_code} eliminata con successo."}
 
 
+def _ingest_single_document(
+    db: Session,
+    case_id: str,
+    upload: UploadFile,
+    doc_type: str = "",
+) -> dict:
+    from app.services.doc_prompts import DOC_TYPES
+    from app.services.storage import get_storage, make_key, sha256_bytes
+
+    forced = doc_type if doc_type in DOC_TYPES else "da_classificare"
+    data = upload.file.read()
+    digest = sha256_bytes(data)
+    existing = db.query(Document).filter_by(case_id=case_id, sha256=digest).first()
+    if existing:
+        return {
+            "id": existing.id,
+            "duplicate": True,
+            "original_filename": existing.original_filename,
+            "status": existing.status,
+            "doc_type": existing.doc_type,
+        }
+
+    store = get_storage()
+    key = make_key(case_id, forced, upload.filename or "documento")
+    store.save(key, data, content_type=upload.content_type or "")
+    doc = Document(
+        case_id=case_id,
+        original_filename=upload.filename or "documento",
+        storage_path=store.local_path(key),
+        storage_uri=key,
+        content_type=upload.content_type or "",
+        size_bytes=len(data),
+        sha256=digest,
+        status="caricato",
+        doc_type=forced,
+    )
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    process_document.delay(doc.id)
+    return {
+        "id": doc.id,
+        "duplicate": False,
+        "original_filename": doc.original_filename,
+        "status": doc.status,
+        "doc_type": doc.doc_type,
+    }
+
+
 @router.post("/cases/{case_id}/documents")
 def upload_document(
     case_id: str,
@@ -246,36 +423,31 @@ def upload_document(
     case = db.get(Case, case_id)
     if not case:
         raise HTTPException(404, "Pratica non trovata")
-    # se l'upload arriva da un tasto dedicato (es. "Carica bilancio"), il tipo è
-    # gia noto -> lo imponiamo e il worker salta la classificazione AI.
-    from app.services.doc_prompts import DOC_TYPES
-    from app.services.storage import get_storage, make_key, sha256_bytes
-    forced = doc_type if doc_type in DOC_TYPES else "da_classificare"
+    return _ingest_single_document(db, case_id, file, doc_type=doc_type)
 
-    data = file.file.read()
-    digest = sha256_bytes(data)
-    # DEDUPLICA: stesso file già nella pratica -> non riprocessare, avvisa.
-    existing = db.query(Document).filter_by(case_id=case_id, sha256=digest).first()
-    if existing:
-        return {"id": existing.id, "duplicate": True,
-                "original_filename": existing.original_filename, "status": existing.status,
-                "doc_type": existing.doc_type}
 
-    store = get_storage()
-    key = make_key(case_id, forced, file.filename or "documento")
-    store.save(key, data, content_type=file.content_type or "")
-    doc = Document(
-        case_id=case_id, original_filename=file.filename or "documento",
-        storage_path=store.local_path(key), storage_uri=key,
-        content_type=file.content_type or "", size_bytes=len(data), sha256=digest,
-        status="caricato", doc_type=forced,
-    )
-    db.add(doc)
-    db.commit()
-    db.refresh(doc)
-    process_document.delay(doc.id)
-    return {"id": doc.id, "duplicate": False, "original_filename": doc.original_filename,
-            "status": doc.status, "doc_type": doc.doc_type}
+@router.post("/cases/{case_id}/documents/batch")
+def upload_documents_batch(
+    case_id: str,
+    files: list[UploadFile] = File(...),
+    doc_type: str = Form(""),
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
+    """Carica piu documenti in sequenza con deduplica SHA-256 e avvio pipeline."""
+    case = db.get(Case, case_id)
+    if not case:
+        raise HTTPException(404, "Pratica non trovata")
+    results = [_ingest_single_document(db, case_id, f, doc_type=doc_type) for f in files]
+    uploaded_count = sum(1 for r in results if not r.get("duplicate"))
+    duplicate_count = sum(1 for r in results if r.get("duplicate"))
+    return {
+        "case_id": case_id,
+        "total": len(results),
+        "uploaded": uploaded_count,
+        "duplicates": duplicate_count,
+        "items": results,
+    }
 
 
 @router.get("/cases/{case_id}/documents", response_model=list[DocumentOut])

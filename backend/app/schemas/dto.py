@@ -4,22 +4,44 @@ from datetime import datetime
 
 
 class CaseCreate(BaseModel):
-    client_kind: str = "persona"     # "persona" | "azienda"
+    client_kind: str = "persona"     # "persona" | "impresa_individuale" | "azienda"
+    subject_id: str = ""
     first_name: str = ""
     last_name: str = ""
     denomination: str = ""
     client_tax_code: str = ""
+    vat: str = ""
+    legal_form_hint: str = ""
     code: str = ""
     notes: str = ""
+    priority: str = "media"
+    referent: str = ""
+    tags: str = ""
+    next_deadline: str = ""
+
+
+class CaseUpdate(BaseModel):
+    status: Optional[str] = None
+    priority: Optional[str] = None
+    referent: Optional[str] = None
+    tags: Optional[str] = None
+    next_deadline: Optional[str] = None
+    notes: Optional[str] = None
+    subject_id: Optional[str] = None
 
 
 class CaseOut(BaseModel):
     id: str
+    subject_id: Optional[str] = None
     code: str
     client_name: str
     client_tax_code: str
     status: str
     notes: str
+    priority: str = "media"
+    referent: str = ""
+    tags: str = ""
+    next_deadline: str = ""
     created_at: datetime
     updated_at: datetime
 

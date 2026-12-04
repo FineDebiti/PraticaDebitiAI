@@ -13,7 +13,12 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.services.auth_guard import assert_auth_enforced_for_real_data_env
+from app.services.auth_guard import (
+    ROLE_ADMIN,
+    ROLE_PROFESSIONAL,
+    AuthPrincipal,
+    assert_auth_enforced_for_real_data_env,
+)
 from app.models.entities import (
     Case,
     CaseUnifiedDossier,
@@ -22,6 +27,7 @@ from app.models.entities import (
 )
 from app.services.fase5.builder import build_unified_dossier, compute_source_state_fingerprint
 from app.services.fase5.schemas import (
+    AUTHENTICATED_IDENTITY_DISCLAIMER,
     DEFAULT_CCII_PENDING_DISCLAIMER,
     DEFAULT_CLIENT_DELIVERY_BLOCK_REASON,
     DEFAULT_IDENTITY_DISCLAIMER,
@@ -129,14 +135,21 @@ def verify_stored_snapshot_integrity(
         )
 
     for ap in approvals or []:
+        ap_payload = ap.approval_payload_json or {}
         if (
             ap.dossier_id != record.id
             or ap.case_id != record.case_id
             or ap.version != record.version
             or ap.approved_dossier_sha256 != record.dossier_sha256
             or ap.approved_source_state_fingerprint != record.source_state_fingerprint
-            or ap.identity_authenticated is not False
-            or ap.client_release_authorized is not False
+            or (ap.client_release_authorized and not ap.identity_authenticated)
+            or (
+                ap.identity_authenticated
+                and (
+                    not ap_payload.get("authenticated_user_id")
+                    or ap_payload.get("authenticated_role") not in (ROLE_ADMIN, ROLE_PROFESSIONAL)
+                )
+            )
         ):
             raise HTTPException(
                 status_code=409,
@@ -182,14 +195,36 @@ def _hydrate_dossier_record(
         payload = latest.approval_payload_json or {}
         ack_codes = list(latest.anomalies_acknowledged_codes or [])
         all_ack = all(code in set(ack_codes) for code in blocking_codes)
+        is_latest_auth = bool(latest.identity_authenticated)
+        is_latest_release_allowed = bool(
+            is_latest_auth
+            and latest.client_release_authorized
+            and source_matches
+            and latest.decision == "APPROVATO_CON_IDENTITA_AUTENTICATA"
+        )
+        blocked_reason: Optional[str] = None
+        if not is_latest_auth:
+            blocked_reason = DEFAULT_CLIENT_DELIVERY_BLOCK_REASON
+        elif not source_matches:
+            blocked_reason = "STALE_SOURCE_STATE: le fonti della pratica sono cambiate dopo l'approvazione."
+        elif latest.decision != "APPROVATO_CON_IDENTITA_AUTENTICATA" or not latest.client_release_authorized:
+            blocked_reason = "Consegna al cliente non abilitata in questa decisione di approvazione."
+
         dossier.sec10_human_approval = HumanApprovalState(
             approval_status=latest.decision,
             latest_approval_event_id=latest.id,
             approved_dossier_sha256=latest.approved_dossier_sha256,
             approved_source_state_fingerprint=latest.approved_source_state_fingerprint,
             professionista_dichiarato=latest.professionista_dichiarato,
-            identity_authenticated=False,
-            identity_disclaimer=DEFAULT_IDENTITY_DISCLAIMER,
+            identity_authenticated=is_latest_auth,
+            authenticated_user_id=payload.get("authenticated_user_id") if is_latest_auth else None,
+            authenticated_username=payload.get("authenticated_username") if is_latest_auth else None,
+            authenticated_role=payload.get("authenticated_role") if is_latest_auth else None,
+            identity_disclaimer=(
+                str(payload.get("identity_disclaimer") or AUTHENTICATED_IDENTITY_DISCLAIMER)
+                if is_latest_auth
+                else DEFAULT_IDENTITY_DISCLAIMER
+            ),
             approved_at=latest.created_at.isoformat() if latest.created_at else None,
             anomalies_acknowledgement=AnomaliesAcknowledgement(
                 anomalies_detected_codes=blocking_codes,
@@ -209,19 +244,21 @@ def _hydrate_dossier_record(
             ),
             delivery_authorization=ClientDeliveryAuthorization(
                 requested_release=bool(latest.client_release_requested),
-                authorized=False,
-                blocked_reason=DEFAULT_CLIENT_DELIVERY_BLOCK_REASON,
+                authorized=is_latest_release_allowed,
+                blocked_reason=blocked_reason,
             ),
             approval_history=[
                 {
                     "approval_event_id": ap.id,
                     "decision": ap.decision,
                     "professionista_dichiarato": ap.professionista_dichiarato,
-                    "identity_authenticated": False,
+                    "identity_authenticated": bool(ap.identity_authenticated),
+                    "authenticated_username": (ap.approval_payload_json or {}).get("authenticated_username"),
+                    "authenticated_role": (ap.approval_payload_json or {}).get("authenticated_role"),
                     "approved_dossier_sha256": ap.approved_dossier_sha256,
                     "approved_source_state_fingerprint": ap.approved_source_state_fingerprint,
                     "client_release_requested": ap.client_release_requested,
-                    "client_release_authorized": False,
+                    "client_release_authorized": bool(ap.client_release_authorized and ap.identity_authenticated),
                     "created_at": ap.created_at.isoformat() if ap.created_at else None,
                 }
                 for ap in approvals
@@ -229,6 +266,15 @@ def _hydrate_dossier_record(
         )
         if not source_matches:
             dossier.dossier_meta.publication_status = "SUPERATO_DA_FONTI_AGGIORNATE"
+        elif latest.decision == "APPROVATO_CON_IDENTITA_AUTENTICATA":
+            dossier.dossier_meta.publication_status = (
+                "APPROVATO_CON_CONSEGNA_CLIENTE"
+                if is_latest_release_allowed
+                else "APPROVATO_INTERNO_AUTENTICATO"
+            )
+            dossier.sec11_conclusioni_preliminari.note_professionali_approvate = payload.get(
+                "preliminary_conclusions_note"
+            )
         elif latest.decision == "APPROVATO_USO_INTERNO_NON_AUTENTICATO":
             dossier.dossier_meta.publication_status = "APPROVATO_USO_INTERNO_NON_AUTENTICATO"
             dossier.sec11_conclusioni_preliminari.note_professionali_approvate = payload.get(
@@ -257,8 +303,8 @@ def _hydrate_dossier_record(
         current_publication_status=dossier.dossier_meta.publication_status,
         approval_events_count=len(approvals),
         latest_approval_event_id=approvals[-1].id if approvals else None,
-        identity_authenticated=False,
-        client_release_authorized=False,
+        identity_authenticated=dossier.sec10_human_approval.identity_authenticated,
+        client_release_authorized=dossier.sec10_human_approval.delivery_authorization.authorized,
     )
 
     if all_rows is None:
@@ -412,7 +458,7 @@ def list_unified_dossier_versions(db: Session, case_id: str) -> list[UnifiedDoss
                 qwen_status=r.qwen_status,
                 approval_status=hydrated.sec10_human_approval.approval_status,
                 publication_status=hydrated.dossier_meta.publication_status,
-                client_release_authorized=False,
+                client_release_authorized=hydrated.sec10_human_approval.delivery_authorization.authorized,
                 created_at=r.created_at.isoformat() if r.created_at else datetime.now(timezone.utc).isoformat(),
             )
         )
@@ -424,10 +470,13 @@ def record_human_approval(
     case_id: str,
     version: int,
     req: UnifiedDossierApprovalIn,
+    *,
+    principal: Optional[AuthPrincipal] = None,
 ) -> UnifiedPreanalysisDossier:
     """Registra una decisione Human Approval append-only legata a versione, dossier_sha256 e stato fonti.
 
-    Mantiene identity_authenticated=False e vieta client_release_authorized=True finché manca RBAC.
+    Abilita identity_authenticated=True e client_release_authorized=True solo quando il firmatario
+    è un Professionista o Amministratore realmente autenticato via sessione locale.
     """
     case = _load_case_or_404(db, case_id)
     record = (
@@ -440,6 +489,21 @@ def record_human_approval(
 
     if not (req.professionista_dichiarato or "").strip():
         raise HTTPException(status_code=422, detail="Il nome del professionista dichiarato è obbligatorio.")
+
+    is_auth_prof = bool(
+        principal
+        and principal.authenticated
+        and principal.user_id
+        and principal.role in (ROLE_ADMIN, ROLE_PROFESSIONAL)
+    )
+    if req.decision == "APPROVATO_CON_IDENTITA_AUTENTICATA" and not is_auth_prof:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "UNAUTHENTICATED_CLIENT_DELIVERY_BLOCKED",
+                "message": "L'approvazione con identità autenticata e rilascio cliente richiede login Professionista o Amministratore.",
+            },
+        )
 
     if req.expected_dossier_sha256 != record.dossier_sha256:
         raise HTTPException(
@@ -479,7 +543,7 @@ def record_human_approval(
     ack_set = set(req.anomalies_acknowledged_codes or [])
     missing_anomalies = [c for c in blocking_codes if c not in ack_set]
 
-    if req.decision == "APPROVATO_USO_INTERNO_NON_AUTENTICATO":
+    if req.decision in ("APPROVATO_USO_INTERNO_NON_AUTENTICATO", "APPROVATO_CON_IDENTITA_AUTENTICATA"):
         if not req.documented_data_confirmed:
             raise HTTPException(
                 status_code=409,
@@ -514,6 +578,41 @@ def record_human_approval(
                 },
             )
 
+    grant_client_delivery = bool(
+        is_auth_prof
+        and req.decision == "APPROVATO_CON_IDENTITA_AUTENTICATA"
+        and req.request_client_delivery_authorization
+    )
+    payload_json: dict[str, Any] = {
+        "anomalies_notes": req.anomalies_notes,
+        "documented_data_notes": req.documented_data_notes,
+        "professional_summary": req.professional_summary,
+        "preliminary_conclusions_note": req.preliminary_conclusions_note,
+        "identity_disclaimer": (
+            AUTHENTICATED_IDENTITY_DISCLAIMER if is_auth_prof else DEFAULT_IDENTITY_DISCLAIMER
+        ),
+        "ccii_pending_disclaimer": DEFAULT_CCII_PENDING_DISCLAIMER,
+        "client_delivery_blocked_reason": (
+            None
+            if grant_client_delivery
+            else (
+                "Consegna al cliente non richiesta in questa approvazione."
+                if is_auth_prof
+                else DEFAULT_CLIENT_DELIVERY_BLOCK_REASON
+            )
+        ),
+    }
+    if is_auth_prof and principal is not None:
+        payload_json["authenticated_user_id"] = principal.user_id
+        payload_json["authenticated_username"] = principal.username
+        payload_json["authenticated_role"] = principal.role
+
+    operator_label = (
+        f"{principal.username} ({principal.role}) [autenticato]"
+        if is_auth_prof and principal is not None
+        else f"{req.professionista_dichiarato.strip()} [non autenticato]"
+    )
+
     approval_row = CaseUnifiedDossierApproval(
         id=uuid.uuid4().hex,
         dossier_id=record.id,
@@ -523,21 +622,13 @@ def record_human_approval(
         approved_source_state_fingerprint=record.source_state_fingerprint,
         decision=req.decision,
         professionista_dichiarato=req.professionista_dichiarato.strip(),
-        identity_authenticated=False,
+        identity_authenticated=is_auth_prof,
         anomalies_acknowledged_codes=list(req.anomalies_acknowledged_codes or []),
         documented_data_confirmed=bool(req.documented_data_confirmed),
         ccii_pending_acknowledged=bool(req.ccii_pending_acknowledged),
         client_release_requested=bool(req.request_client_delivery_authorization),
-        client_release_authorized=False,
-        approval_payload_json={
-            "anomalies_notes": req.anomalies_notes,
-            "documented_data_notes": req.documented_data_notes,
-            "professional_summary": req.professional_summary,
-            "preliminary_conclusions_note": req.preliminary_conclusions_note,
-            "identity_disclaimer": DEFAULT_IDENTITY_DISCLAIMER,
-            "ccii_pending_disclaimer": DEFAULT_CCII_PENDING_DISCLAIMER,
-            "client_delivery_blocked_reason": DEFAULT_CLIENT_DELIVERY_BLOCK_REASON,
-        },
+        client_release_authorized=grant_client_delivery,
+        approval_payload_json=payload_json,
     )
     db.add(approval_row)
     db.add(
@@ -548,7 +639,7 @@ def record_human_approval(
             field=f"v{record.version}.approval_status",
             old_value=prev_status,
             new_value=req.decision,
-            operator=f"{req.professionista_dichiarato.strip()} [non autenticato]",
+            operator=operator_label,
             reason=f"Human Approval v{record.version} (sha256={record.dossier_sha256[:12]})",
         )
     )
