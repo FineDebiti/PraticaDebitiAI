@@ -6,12 +6,12 @@
 
 ## 1. Stato raggiunto
 
-- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** su `feat/fase62-golden-case` (`d34a0e6`); **Step 0 e Step 0-bis — Igiene Tecnica P0, Build Frontend, Fix IDOR e Audit 75 Endpoint** completati su branch dedicato `fix/step0-igiene-p0`.
-- **Branch canonico di integrazione:** `DossierLex_1` -> `e201bcbefacf39c5c7546b0f4e0bdc529ea72c49` (`checkpoint/fase6.1-consolidata`).
-- **Branch di sviluppo corrente:** `fix/step0-igiene-p0` (da `feat/fase62-golden-case` `d34a0e62665266019ef04ad4fb712441dad2ff84`; checkpoint `checkpoint/step0bis-verifiche-chiuse`).
+- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** su `feat/fase62-golden-case` (`d34a0e6`); **Step 0 e Step 0-bis** completati su `fix/step0-igiene-p0` (`fad0d48`); **Fasi 7 Istruttoria, 8, 9A, 9B, 10 e 11 Staging Dry-Run (`v1.0.0-rc1` tecnica)** completate su `feat/fase8-9-release-candidate`.
+- **Branch canonico di integrazione:** `DossierLex_1` -> `e201bcbefacf39c5c7546b0f4e0bdc529ea72c49` (`checkpoint/fase6.1-consolidata` — intatto).
+- **Branch Release Candidate corrente:** `feat/fase8-9-release-candidate` (checkpoint `checkpoint/fase9a-auth-rbac-completo`, `checkpoint/fase8-9b-backend-pronto`, `checkpoint/fase8-9-frontend-build-ok`, `checkpoint/v1.0.0-rc1-tecnica`).
 - **Branch di release preservato:** `master` -> `e6927a8a31d77ee63031c5a6b0c2ec3e6270d18d` (nessuna modifica).
-- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`229 passed`** in `22.77s` (`0` failed, `0` skipped — `219` test preesistenti + `10` nuovi test Step 0 / 0-bis).
-- **Esito build frontend completo (`npm ci` da lockfile + `npm run build` in container isolato):** **`NEXT_BUILD_OK`** (`Next.js 14.2.15`, `8` route + middleware, `package.json` / `package-lock.json` immutati).
+- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`247 passed`** in `27.78s` (`0` failed, `0` skipped — inclusi Fase 9A, Fase 8, Fase 9B e E2E Fase 10 sui 9 profili debitore).
+- **Esito build frontend completo (`npm run build` in container isolato `frontend/Dockerfile.prod --target builder`):** **`NEXT_BUILD_OK`** (`Next.js 14.2.15`, `package.json` / `package-lock.json` immutati).
 
 ---
 
@@ -41,6 +41,11 @@
    - **Build completo frontend:** `npm ci` + `npm run build` (`Next.js 14.2.15`) superato in container temporaneo isolato senza toccare `OPERATIVO` né l'host.
    - **Chiusura 4 falle IDOR cross-pratica:** verificato `case_id` su `del_real_estate`, `set_primary_residence`, `del_vehicle` (`404`) e uguaglianza CF su `open_related` (`403`) in [client_card.py](file:///home/giuseppe/PraticaDebitiAI/backend/app/api/client_card.py), con test `test_step0bis_cross_case_idor_blocked`.
    - **Audit completo 75 rotte HTTP:** censite tutte le `75` rotte reali (`15` guardia Step 0, `3` CRM `ticket_auth`, `1` pubblica `/health`, `56` senza auth utente da coprire in Fase 9A) + piano integrato Fase 9A -> Fase 8 -> Fase 9B.
+9. **Fasi 7 Istruttoria, 8, 9A, 9B, 10 e 11 Staging Dry-Run (`feat/fase8-9-release-candidate` — [REPORT_RELEASE_CANDIDATE_FASI8_11.md](file:///home/giuseppe/PraticaDebitiAI/docs/REPORT_RELEASE_CANDIDATE_FASI8_11.md)):**
+   - **Fase 9A:** tabelle `users` e `revoked_sessions`, hashing `scrypt`, login/bootstrap/logout/cambio password/gestione utenti, RBAC su tutte le rotte protette e CORS lockdown (`checkpoint/fase9a-auth-rbac-completo`, `808220f`).
+   - **Fase 8 + 9B Backend:** anagrafiche riusabili `Subject` + supporto `impresa_individuale`, `PATCH /cases/{id}`, `/documents/batch`, orchestratore autonomo Fasi 1–5 con fallback offline Qwen e filtraggio `NULL`, approvazione autenticata `APPROVATO_CON_IDENTITA_AUTENTICATA` che sblocca `client-pdf?mode=final` su snapshot freschi (`checkpoint/fase8-9b-backend-pronto`, `edb7793`).
+   - **Fase 8 + 9 Frontend:** login/bootstrap gate e gestione utenti Admin (`AppShell.js`, `AuthPanels.js`), apertura pratiche con `Subject` e `Impresa individuale` (`PraticheHome.js`), flusso lineare 6 fasi `A → F` (`CaseWorkspaceAtoF.js`), tutti gli 8 link PDF/documenti migrati a `openAuthenticatedBlob`, verificato con `npm run build` isolato `NEXT_BUILD_OK` (`checkpoint/fase8-9-frontend-build-ok`, `605a21d`).
+   - **Fasi 7, 10, 11:** schede istruttorie leggibili CCII in [FASE7_SCHEDE_ISTRUTTORIE_CCII.md](file:///home/giuseppe/PraticaDebitiAI/docs/FASE7_SCHEDE_ISTRUTTORIE_CCII.md) (14/14 ancora `PENDING_APPROVAL`), suite E2E 9 profili debitore + negativi in [test_fase10_e2e_9_profiles.py](file:///home/giuseppe/PraticaDebitiAI/backend/tests/test_fase10_e2e_9_profiles.py) (`247 passed` totali), dry-run backup/restore + Alembic + backfill non distruttivo in [verify_staging_migration_and_backup.sh](file:///home/giuseppe/PraticaDebitiAI/scripts/verify_staging_migration_and_backup.sh) (`linked: 6, skipped: 0`).
 
 ---
 
@@ -59,10 +64,8 @@
 1. **Affidabilità stocastica Qwen locale (osservata in Fase 6.1):** su casi incompleti complessi (es. `SYN-B-INCOMPLETA-RICONC`), il 1° tentativo Qwen può raggiungere `max_tokens=3200` (`finish_reason=length`) ed essere recuperato dal 2° tentativo controllato; va monitorato nei futuri Golden Case live.
 2. **Nessun collaudo ancora eseguito su dati reali:** i motori Fasi 1–5 non sono stati ancora misurati contro PDF reali e prospetti indipendenti dello Studio.
 3. **Classificazione corrente delle Società Cooperative (`classifier.py`):** nella baseline consolidata Fasi 1–3, `"società cooperativa"` mappa su `legal_form_profile = "altra_forma_giuridica"` (`Protocollo NEUTRO`, `supported_by_protocol = False`, Gate 0 con codici `GEN-P0-PROF`/`GEN-P1-DOCS`); Formula Engine, DebtLedger e Matrice CCII (`14/14 PENDING_APPROVAL`) elaborano i dati contabili/debitori ma `protocol_view` risulta `SOSPESO_PROFILO_NON_SUPPORTATO`. Lo Studio deve decidere prima dell'avvio di `GC-01-ZEUS` se eseguirlo come test di confine `NEUTRO` o affiancare/selezionare prima una S.r.l. (Protocollo B) o ditta individuale (Protocollo A).
-4. **Scollamento UI / Backend Fasi 2–5 e gap ancora aperti per Fase 8 e Fase 9 (post Step 0):**
-   - Step 0 ha chiuso i P0 strutturali bloccanti lato backend/sicurezza e i bug UI immediati, ma su `46` endpoint collegati in `frontend/app/api.js` le **Fasi 2, 3, 4 e 5 sono ancora collegate allo `0%`** alla UI ordinaria (nessuna schermata collegata a `/deterministic-analysis`, `/ccii-matrix-simulation`, `/fase4-*`, `/unified-dossier/*`).
-   - Restano inoltre da completare in **Fase 8**: separazione `Anagrafica` vs `Pratica`, orchestratore automatico post-ingestione Fasi 1–5, sostituzione completa della UI legacy `/preanalysis-report*` con la UX lineare a 6 fasi (zero codici tecnici/protocolli/`NULL`/`UUID`), upload unico senza slot sparsi e supporto universale dei profili delimitati.
-5. **Autenticazione utenti, login e sblocco consegna cliente (Fase 9):** sebbene `auth_guard.py` introduca le guardie RBAC fail-closed (`dossierlex_auth_enforced`), delle `75` rotte HTTP censite in [AUDIT_SICUREZZA_ENDPOINT_E_PIANO_FASI_8_9.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_SICUREZZA_ENDPOINT_E_PIANO_FASI_8_9.md) restano `56` endpoint senza autenticazione utente (oltre a CORS `*` in `main.py`), e mancano modello `User` persistente, login/UI e integrazione `identity_authenticated=True` per lo sblocco controllato di `client-pdf?mode=final`.
+4. **Stato integrazione UI / Backend (post Fasi 8–9 su `feat/fase8-9-release-candidate`):** su `feat/fase8-9-release-candidate` sono stati completati anagrafiche riusabili `Subject`, orchestratore autonomo Fasi 1–5, UX lineare `A → F` e sblocco autenticato `client-pdf?mode=final`; gli endpoint legacy restano preservati solo per compatibilità controllata finché non verrà autorizzato il cutover su `OPERATIVO`.
+5. **Autenticazione e RBAC (chiusa tecnicamente in Fase 9 su `feat/fase8-9-release-candidate`):** attive su `feat/fase8-9-release-candidate` tutte le rotte protette, login/bootstrap locale, gestione utenti Admin e approvazione autenticata Professionista; resta da abilitare `DOSSIERLEX_AUTH_ENFORCED=true` e `FASE5_UNIFIED_DOSSIER_ENABLED=true` al momento del cutover autorizzato su `OPERATIVO`.
 
 ---
 
@@ -83,9 +86,6 @@
 
 ## 7. Condizioni ancora mancanti per la release stabile (`v1.0.0` su `master`)
 
-- Superamento (`SUPERATO`) di almeno 1 Golden Case Protocollo A e 1 Golden Case Protocollo B (+ verifica gestione incertezze su caso incompleto).
-- Validazione giuridica formale delle regole CCII (Fase 7) da parte dell'Avvocato.
-- Integrazione interfaccia professionale Dossier Unico (Fase 8).
-- Autenticazione locale, ruoli (Amministratore / Professionista / Collaboratore) e Human Approval identificato (Fase 9).
-- Collaudo end-to-end positivo e negativo completo (Fase 10).
-- Audit sicurezza finale, piano backup/ripristino e piano migrazione compatibile con le 5 pratiche reali OPERATIVO (Fase 11).
+- Superamento (`SUPERATO`) di almeno 1 Golden Case Protocollo A e 1 Golden Case Protocollo B (+ verifica gestione incertezze su caso incompleto) in `GOLDEN`.
+- Validazione giuridica formale delle 14 regole CCII (Fase 7) da parte dell'Avvocato.
+- Autorizzazione esplicita dello Studio per merge su `DossierLex_1` / `master` e cutover controllato su `OPERATIVO` (backup pre-migrazione + `alembic upgrade head` + `DOSSIERLEX_AUTH_ENFORCED=true` + bootstrap Admin).

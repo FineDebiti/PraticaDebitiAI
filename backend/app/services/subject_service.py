@@ -102,6 +102,7 @@ def find_or_create_subject(
     phone: str = "",
     notes: str = "",
     organization_id: Optional[str] = None,
+    strict_validation: bool = True,
 ) -> Subject:
     """Trova una anagrafica esistente per CF/P.IVA normalizzati oppure la crea."""
     if subject_kind not in VALID_SUBJECT_KINDS:
@@ -109,10 +110,11 @@ def find_or_create_subject(
 
     norm_cf = fc.normalize(tax_code)
     norm_vat = normalize_vat(vat)
-    if norm_cf and not fc.is_valid_format(norm_cf):
-        raise HTTPException(422, "Codice fiscale non valido: 16 caratteri (persona) o 11 cifre (società).")
-    if norm_vat and (len(norm_vat) != 11 or not norm_vat.isdigit()):
-        raise HTTPException(422, "Partita IVA non valida: deve contenere 11 cifre.")
+    if strict_validation:
+        if norm_cf and not fc.is_valid_format(norm_cf):
+            raise HTTPException(422, "Codice fiscale non valido: 16 caratteri (persona) o 11 cifre (società).")
+        if norm_vat and (len(norm_vat) != 11 or not norm_vat.isdigit()):
+            raise HTTPException(422, "Partita IVA non valida: deve contenere 11 cifre.")
 
     if not norm_cf and not norm_vat:
         raise HTTPException(422, "Codice fiscale o Partita IVA obbligatorio per l'anagrafica.")
@@ -219,6 +221,7 @@ def ensure_subject_for_case(db: Session, case: Case) -> Optional[Subject]:
         email=(debtor.email if debtor else "") or "",
         phone=(debtor.phone if debtor else "") or "",
         organization_id=case.organization_id,
+        strict_validation=False,
     )
     case.subject_id = subj.id
     db.flush()

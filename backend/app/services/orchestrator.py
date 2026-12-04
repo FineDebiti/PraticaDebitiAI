@@ -109,16 +109,19 @@ def _collect_factual_clarifications(assessment: dict[str, Any]) -> list[dict[str
 
 def _format_human_value(value_eur: Any, value_exact: Any, data_status: str, unit: str = "EUR") -> str:
     """Converte valori monetari/metrici in etichetta professionale evitando 'NULL' grezzi."""
-    if value_eur is None and not value_exact:
+    raw_exact = str(value_exact).strip() if value_exact is not None else ""
+    if raw_exact.upper() in ("", "NULL", "NONE", "N/A", "NON_DISPONIBILE"):
+        raw_exact = ""
+    if value_eur is None and not raw_exact:
         if data_status == "NON_RICONCILIATO":
             return "Importo da riconciliare"
         return "Dato non disponibile"
-    if value_exact and str(unit).upper() != "EUR":
-        return f"{value_exact} {unit}".strip()
+    if raw_exact and str(unit).upper() != "EUR":
+        return f"{raw_exact} {unit}".strip()
     if value_eur is not None:
         formatted = f"{float(value_eur):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         return f"{formatted} EUR" if str(unit).upper() == "EUR" else f"{formatted} {unit}".strip()
-    return str(value_exact or "Dato non disponibile")
+    return raw_exact or "Dato non disponibile"
 
 
 def _build_phase_d_checks(dossier: Optional[UnifiedPreanalysisDossier], analysis: dict[str, Any]) -> dict[str, Any]:
@@ -314,6 +317,7 @@ def run_autonomous_preanalysis(
             latest_dossier = get_unified_dossier_version(db, case.id, version=existing_latest.version)
 
     clarifications = _collect_factual_clarifications(assessment)
+    ccii_summary = (ccii.get("ccii_matrix") or {}).get("catalog_approval_summary") or {}
     return {
         "case_id": case.id,
         "trigger": trigger,
@@ -322,7 +326,7 @@ def run_autonomous_preanalysis(
         "latest_version": latest_dossier.dossier_meta.version if latest_dossier else None,
         "qwen_degraded": qwen_degraded,
         "clarifications_needed": clarifications,
-        "ccii_pending_approval_count": len((ccii.get("ccii_matrix") or {}).get("rules") or []),
+        "ccii_pending_approval_count": int(ccii_summary.get("pending_approval_count") or 0),
         "analysis": analysis,
     }
 
