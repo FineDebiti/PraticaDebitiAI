@@ -37,6 +37,7 @@ services:
       DOSSIERLEX_ENV: dev_isolated
       DOSSIERLEX_LOCAL_DB_ONLY: "true"
       DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DOSSIERLEX_AUTH_ENFORCED: "${DOSSIERLEX_AUTH_ENFORCED:-false}"
       DATABASE_URL: postgresql+psycopg://${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}@db_dev:5432/${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
       REDIS_URL: redis://redis_dev:6379/0
       STORAGE_BACKEND: local
@@ -58,6 +59,10 @@ services:
       - dev_storage:/code/storage_dev
       - dev_filestore:/data/uploads_dev
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    networks:
+      default:
+        aliases:
+          - backend
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 5s
@@ -78,6 +83,7 @@ services:
       DOSSIERLEX_ENV: dev_isolated
       DOSSIERLEX_LOCAL_DB_ONLY: "true"
       DOSSIERLEX_MAINTENANCE_READONLY: "${DOSSIERLEX_MAINTENANCE_READONLY:-false}"
+      DOSSIERLEX_AUTH_ENFORCED: "${DOSSIERLEX_AUTH_ENFORCED:-false}"
       DATABASE_URL: postgresql+psycopg://${DEV_POSTGRES_USER:?Set DEV_POSTGRES_USER in .env.dev}:${DEV_POSTGRES_PASSWORD:?Set DEV_POSTGRES_PASSWORD in .env.dev}@db_dev:5432/${DEV_POSTGRES_DB:?Set DEV_POSTGRES_DB in .env.dev}
       REDIS_URL: redis://redis_dev:6379/0
       STORAGE_BACKEND: local
@@ -99,6 +105,20 @@ services:
       - dev_storage:/code/storage_dev
       - dev_filestore:/data/uploads_dev
     command: celery -A app.workers.celery_app worker --concurrency=1 --loglevel=info -Q default
+
+  frontend_dev:
+    image: dossierlex-frontend-dev:rc1
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    restart: unless-stopped
+    depends_on:
+      backend_dev:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DOSSIERLEX_DEV_FRONTEND_PORT:-3011}:3000"
+    environment:
+      BACKEND_INTERNAL_URL: http://backend:8000
 
 volumes:
   dev_pgdata:
