@@ -142,9 +142,13 @@ def open_related(case_id: str, payload: RelatedOpen, db: Session = Depends(get_d
     target = db.get(Case, payload.to_case_id)
     if not target:
         raise HTTPException(404, "Pratica correlata non trovata")
+    case_cf = fc.normalize(case.client_tax_code)
+    target_cf = fc.normalize(target.client_tax_code)
+    if not case_cf or case_cf != target_cf:
+        raise HTTPException(403, "Pratica non correlata al medesimo soggetto.")
     db.add(AccessLog(
         from_case_id=case_id, to_case_id=payload.to_case_id,
-        cf=fc.normalize(case.client_tax_code), action="open_related",
+        cf=case_cf, action="open_related",
     ))
     db.commit()
     return {"ok": True}
@@ -433,10 +437,12 @@ def add_real_estate(case_id: str, payload: RealEstateIn, db: Session = Depends(g
 
 @router.delete("/cases/{case_id}/real-estates/{re_id}")
 def del_real_estate(case_id: str, re_id: str, db: Session = Depends(get_db)):
+    _get_case(db, case_id)
     re = db.get(RealEstate, re_id)
-    if re:
-        db.delete(re)
-        db.commit()
+    if not re or re.case_id != case_id:
+        raise HTTPException(404, "Immobile non trovato")
+    db.delete(re)
+    db.commit()
     return {"ok": True}
 
 
@@ -448,8 +454,9 @@ class PrimaryResidenceToggle(BaseModel):
 def set_primary_residence(case_id: str, re_id: str, payload: PrimaryResidenceToggle,
                           db: Session = Depends(get_db)):
     from app.services.pipeline_service import _valore_catastale
+    _get_case(db, case_id)
     re = db.get(RealEstate, re_id)
-    if not re:
+    if not re or re.case_id != case_id:
         raise HTTPException(404, "Immobile non trovato")
     re.is_primary_residence = payload.is_primary_residence
     re.cadastral_value = _valore_catastale(
@@ -473,10 +480,12 @@ def add_vehicle(case_id: str, payload: VehicleIn, db: Session = Depends(get_db))
 
 @router.delete("/cases/{case_id}/vehicles/{v_id}")
 def del_vehicle(case_id: str, v_id: str, db: Session = Depends(get_db)):
+    _get_case(db, case_id)
     v = db.get(Vehicle, v_id)
-    if v:
-        db.delete(v)
-        db.commit()
+    if not v or v.case_id != case_id:
+        raise HTTPException(404, "Veicolo non trovato")
+    db.delete(v)
+    db.commit()
     return {"ok": True}
 
 

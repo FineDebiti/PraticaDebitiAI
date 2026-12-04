@@ -6,11 +6,12 @@
 
 ## 1. Stato raggiunto
 
-- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** su `feat/fase62-golden-case` (`d34a0e6`); **Step 0 — Igiene Tecnica P0 (A–H)** completato su branch dedicato `fix/step0-igiene-p0`.
+- **Fase completata:** Fase 6.1 consolidata in `DossierLex_1`; **Fase 6.2 — Predisposizione e Audit finale ambiente Golden Case** su `feat/fase62-golden-case` (`d34a0e6`); **Step 0 e Step 0-bis — Igiene Tecnica P0, Build Frontend, Fix IDOR e Audit 75 Endpoint** completati su branch dedicato `fix/step0-igiene-p0`.
 - **Branch canonico di integrazione:** `DossierLex_1` -> `e201bcbefacf39c5c7546b0f4e0bdc529ea72c49` (`checkpoint/fase6.1-consolidata`).
-- **Branch di sviluppo corrente:** `fix/step0-igiene-p0` (da `feat/fase62-golden-case` `d34a0e62665266019ef04ad4fb712441dad2ff84`; checkpoint `checkpoint/step0-igiene-p0`).
+- **Branch di sviluppo corrente:** `fix/step0-igiene-p0` (da `feat/fase62-golden-case` `d34a0e62665266019ef04ad4fb712441dad2ff84`; checkpoint `checkpoint/step0bis-verifiche-chiuse`).
 - **Branch di release preservato:** `master` -> `e6927a8a31d77ee63031c5a6b0c2ec3e6270d18d` (nessuna modifica).
-- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`228 passed`** in `22.33s` (`0` failed, `0` skipped — `219` test preesistenti + `9` nuovi test Step 0).
+- **Esito ultima suite backend (`docker exec dossierlex-dev-backend_dev-1 pytest -q`):** **`229 passed`** in `22.77s` (`0` failed, `0` skipped — `219` test preesistenti + `10` nuovi test Step 0 / 0-bis).
+- **Esito build frontend completo (`npm ci` da lockfile + `npm run build` in container isolato):** **`NEXT_BUILD_OK`** (`Next.js 14.2.15`, `8` route + middleware, `package.json` / `package-lock.json` immutati).
 
 ---
 
@@ -36,6 +37,10 @@
    - **(E) Data dinamica:** aggiunta `resolve_assessment_date()` in `ccii_matrix.py`; rimosse tutte le occorrenze di `"2026-11-30"` da `backend/app/` (`entities.py`, `client_card.py`, `fase4/service.py`, `fase5/{schemas,builder,service}.py`).
    - **(F–G) Errori upload, navigazione e badge UI:** controllo `!r.ok` in `api.js`, banner errori in `DocumentsPanel.js` e `UploadBox`, fix link `/pratiche` -> `/` e ricerca topbar collegata in `PraticheHome.js`/`AppShell.js`, rimossi badge statici INPS/8/8, rimossa select priorità finta e sostituito lo score hardcoded `78/48/24` con conteggi reali indicatori in `scheda-analysis.js`, aggiornato testo Impostazioni Local-First in `AppShell.js`.
    - **(H) Guardie RBAC fail-closed (`auth_guard.py`):** ruoli `Amministratore`/`Professionista`/`Collaboratore`, token HMAC firmato, protezione endpoint sensibili (`unified_dossier.py`, `client_card.py`, `DELETE` in `routes.py`) e blocco Fasi 4–5 in ambienti con dati reali finché `dossierlex_auth_enforced=false`.
+8. **Step 0-bis — Verifica Integrazione e Sicurezza ([AUDIT_SICUREZZA_ENDPOINT_E_PIANO_FASI_8_9.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_SICUREZZA_ENDPOINT_E_PIANO_FASI_8_9.md)):**
+   - **Build completo frontend:** `npm ci` + `npm run build` (`Next.js 14.2.15`) superato in container temporaneo isolato senza toccare `OPERATIVO` né l'host.
+   - **Chiusura 4 falle IDOR cross-pratica:** verificato `case_id` su `del_real_estate`, `set_primary_residence`, `del_vehicle` (`404`) e uguaglianza CF su `open_related` (`403`) in [client_card.py](file:///home/giuseppe/PraticaDebitiAI/backend/app/api/client_card.py), con test `test_step0bis_cross_case_idor_blocked`.
+   - **Audit completo 75 rotte HTTP:** censite tutte le `75` rotte reali (`15` guardia Step 0, `3` CRM `ticket_auth`, `1` pubblica `/health`, `56` senza auth utente da coprire in Fase 9A) + piano integrato Fase 9A -> Fase 8 -> Fase 9B.
 
 ---
 
@@ -57,7 +62,7 @@
 4. **Scollamento UI / Backend Fasi 2–5 e gap ancora aperti per Fase 8 e Fase 9 (post Step 0):**
    - Step 0 ha chiuso i P0 strutturali bloccanti lato backend/sicurezza e i bug UI immediati, ma su `46` endpoint collegati in `frontend/app/api.js` le **Fasi 2, 3, 4 e 5 sono ancora collegate allo `0%`** alla UI ordinaria (nessuna schermata collegata a `/deterministic-analysis`, `/ccii-matrix-simulation`, `/fase4-*`, `/unified-dossier/*`).
    - Restano inoltre da completare in **Fase 8**: separazione `Anagrafica` vs `Pratica`, orchestratore automatico post-ingestione Fasi 1–5, sostituzione completa della UI legacy `/preanalysis-report*` con la UX lineare a 6 fasi (zero codici tecnici/protocolli/`NULL`/`UUID`), upload unico senza slot sparsi e supporto universale dei profili delimitati.
-5. **Autenticazione utenti, login e sblocco consegna cliente (Fase 9):** sebbene `auth_guard.py` introduca le guardie RBAC fail-closed (`dossierlex_auth_enforced`), mancano ancora modello `User` persistente, login/UI di autenticazione e integrazione di `identity_authenticated=True` per lo sblocco controllato di `client-pdf?mode=final`.
+5. **Autenticazione utenti, login e sblocco consegna cliente (Fase 9):** sebbene `auth_guard.py` introduca le guardie RBAC fail-closed (`dossierlex_auth_enforced`), delle `75` rotte HTTP censite in [AUDIT_SICUREZZA_ENDPOINT_E_PIANO_FASI_8_9.md](file:///home/giuseppe/PraticaDebitiAI/docs/AUDIT_SICUREZZA_ENDPOINT_E_PIANO_FASI_8_9.md) restano `56` endpoint senza autenticazione utente (oltre a CORS `*` in `main.py`), e mancano modello `User` persistente, login/UI e integrazione `identity_authenticated=True` per lo sblocco controllato di `client-pdf?mode=final`.
 
 ---
 

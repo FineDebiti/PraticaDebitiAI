@@ -322,3 +322,64 @@ def test_step0_h_rbac_guards_and_real_env_enforcement(db_session, sample_case, m
     with pytest.raises(Exception) as exc:
         assert_auth_enforced_for_real_data_env()
     assert getattr(exc.value, "status_code", None) == 403
+
+
+def test_step0bis_cross_case_idor_blocked(db_session, sample_case):
+    from app.models import RealEstate, Vehicle
+
+    other_case = Case(
+        code="SYN-OTHER-IDOR",
+        client_name="Altro Soggetto",
+        client_tax_code="LTRSGJ80A01H501X",
+    )
+    db_session.add(other_case)
+    db_session.flush()
+    other_re = RealEstate(
+        case_id=other_case.id,
+        kind="Fabbricato",
+        category="A/2",
+        cadastral_income=600.0,
+        cadastral_value=75600.0,
+        is_primary_residence=False,
+    )
+    other_veh = Vehicle(
+        case_id=other_case.id,
+        kind="Auto",
+        plate="ZZ999ZZ",
+        make_model="Test",
+        estimated_value=10000.0,
+    )
+    db_session.add(other_re)
+    db_session.add(other_veh)
+    db_session.commit()
+
+    def _override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        client = TestClient(app)
+
+        r_del_re = client.delete(f"/api/cases/{sample_case.id}/real-estates/{other_re.id}")
+        assert r_del_re.status_code == 404
+        assert db_session.get(RealEstate, other_re.id) is not None
+
+        r_patch_re = client.patch(
+            f"/api/cases/{sample_case.id}/real-estates/{other_re.id}/primary-residence",
+            json={"is_primary_residence": True},
+        )
+        assert r_patch_re.status_code == 404
+        db_session.refresh(other_re)
+        assert other_re.is_primary_residence is False
+
+        r_del_veh = client.delete(f"/api/cases/{sample_case.id}/vehicles/{other_veh.id}")
+        assert r_del_veh.status_code == 404
+        assert db_session.get(Vehicle, other_veh.id) is not None
+
+        r_rel = client.post(
+            f"/api/cases/{sample_case.id}/related/open",
+            json={"to_case_id": other_case.id},
+        )
+        assert r_rel.status_code == 403
+    finally:
+        app.dependency_overrides.clear()
