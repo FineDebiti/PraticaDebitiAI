@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     dossierlex_local_db_only: bool = False
     dossierlex_maintenance_readonly: bool = False
     dossierlex_auth_enforced: bool = False
+    cors_allowed_origins: str = ""
     # Fase 4 (Qwen Dynamic Prompt Composer): disattivato di default, solo DEV/test
     fase4_prompt_composer_enabled: bool = False
     fase4_prompt_composer_allowed_envs: str = "dev_isolated,test"

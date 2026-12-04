@@ -1,4 +1,4 @@
-"""Guardie preliminari di autenticazione utente e RBAC (Step 0 / propedeutico a Fase 9).
+"""Guardie di autenticazione utente e RBAC fail-closed (Step 0 + Fase 9A).
 
 Separazione ruoli canonici:
 - Amministratore: configurazione, gestione utenti, manutenzione e pieno accesso.
@@ -6,10 +6,11 @@ Separazione ruoli canonici:
 - Collaboratore: istruttoria, caricamento documenti, consultazione preanalisi e bozze.
 
 Comportamento fail-closed:
-- Se è presente un token utente (Bearer / X-DossierLex-User-Session / cookie) ma è invalido o scaduto -> HTTP 401.
+- Se è presente un token utente (Bearer / X-DossierLex-User-Session / cookie) ma è invalido,
+  scaduto, revocato in `revoked_sessions`, o appartenente a utente disabilitato -> HTTP 401.
 - Se il token è valido ma il ruolo non è tra quelli autorizzati -> HTTP 403 FORBIDDEN_ROLE.
 - Se `settings.dossierlex_auth_enforced=True` e manca il token -> HTTP 401 UNAUTHENTICATED.
-- Se `settings.dossierlex_auth_enforced=False` (transitorio pre-Fase 9 in DEV/test) e manca il token ->
+- Se `settings.dossierlex_auth_enforced=False` (transitorio pre-cutover in DEV/test) e manca il token ->
   consente la sola chiamata interna restituendo `AuthPrincipal(authenticated=False)`.
 - Su ambienti con dati reali (fuori da dev_isolated/golden_isolated/test), `assert_auth_enforced_for_real_data_env()`
   impedisce l'attivazione delle Fasi 4–5 finché `dossierlex_auth_enforced` non è esplicitamente attivo.
@@ -25,9 +26,12 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.db import get_db
+from app.models.entities import RevokedSession, User
 from app.services.ticket_auth import _b64u_decode, _b64u_encode
 
 ROLE_ADMIN = "Amministratore"
@@ -48,6 +52,8 @@ class AuthPrincipal:
     role: str
     authenticated: bool
     auth_method: str = "none"
+    jti: str = ""
+    exp: int = 0
 
 
 def _signing_secret() -> str:
@@ -60,7 +66,7 @@ def sign_user_session_token(
     role: str,
     ttl_seconds: int = USER_SESSION_TTL_SECONDS,
 ) -> str:
-    """Firma un token di sessione utente HMAC-SHA256 con identità e ruolo espliciti."""
+    """Firma un token di sessione utente HMAC-SHA256 con identità, ruolo e jti revocabile."""
     if role not in VALID_ROLES:
         raise ValueError(f"Ruolo non valido: {role!r}. Ammessi: {sorted(VALID_ROLES)}")
     secret = _signing_secret()
@@ -72,7 +78,7 @@ def sign_user_session_token(
         "usr": str(username).strip(),
         "role": role,
         "exp": int(time.time()) + int(ttl_seconds),
-        "jti": secrets.token_hex(8),
+        "jti": secrets.token_hex(12),
     }
     if not payload["sub"] or not payload["usr"]:
         raise ValueError("user_id e username sono obbligatori per il token di sessione.")
@@ -101,9 +107,11 @@ def verify_user_session_token(token: Optional[str]) -> Optional[AuthPrincipal]:
         role = str(payload.get("role") or "")
         user_id = str(payload.get("sub") or "").strip()
         username = str(payload.get("usr") or "").strip()
+        jti = str(payload.get("jti") or "").strip()
+        exp = int(payload.get("exp", 0) or 0)
         if role not in VALID_ROLES or not user_id or not username:
             return None
-        if int(payload.get("exp", 0)) <= int(time.time()):
+        if exp <= int(time.time()):
             return None
         return AuthPrincipal(
             user_id=user_id,
@@ -111,6 +119,8 @@ def verify_user_session_token(token: Optional[str]) -> Optional[AuthPrincipal]:
             role=role,
             authenticated=True,
             auth_method="hmac_session",
+            jti=jti,
+            exp=exp,
         )
     except Exception:
         return None
@@ -132,11 +142,11 @@ def extract_user_token_from_request(request: Request) -> Optional[str]:
     return None
 
 
-def require_roles(*allowed_roles: str) -> Callable[[Request], AuthPrincipal]:
+def require_roles(*allowed_roles: str) -> Callable[..., AuthPrincipal]:
     """Restituisce una dependency FastAPI fail-closed per la protezione RBAC degli endpoint."""
     allowed_set = set(allowed_roles)
 
-    def _dependency(request: Request) -> AuthPrincipal:
+    def _dependency(request: Request, db: Session = Depends(get_db)) -> AuthPrincipal:
         token = extract_user_token_from_request(request)
         if token is not None:
             principal = verify_user_session_token(token)
@@ -148,6 +158,34 @@ def require_roles(*allowed_roles: str) -> Callable[[Request], AuthPrincipal]:
                         "message": "Token utente invalido, contraffatto o scaduto.",
                     },
                 )
+            if principal.jti and db.get(RevokedSession, principal.jti) is not None:
+                raise HTTPException(
+                    status_code=401,
+                    detail={
+                        "code": "SESSION_REVOKED",
+                        "message": "Sessione revocata o chiusa tramite logout.",
+                    },
+                )
+            db_user = db.get(User, principal.user_id)
+            if db_user is not None:
+                if not db_user.is_active:
+                    raise HTTPException(
+                        status_code=401,
+                        detail={
+                            "code": "USER_DISABLED",
+                            "message": "Utenza disabilitata dall'amministratore.",
+                        },
+                    )
+                if db_user.role != principal.role:
+                    principal = AuthPrincipal(
+                        user_id=db_user.id,
+                        username=db_user.username,
+                        role=db_user.role,
+                        authenticated=True,
+                        auth_method=principal.auth_method,
+                        jti=principal.jti,
+                        exp=principal.exp,
+                    )
             if allowed_set and principal.role not in allowed_set:
                 raise HTTPException(
                     status_code=403,
@@ -177,6 +215,11 @@ def require_roles(*allowed_roles: str) -> Callable[[Request], AuthPrincipal]:
         )
 
     return _dependency
+
+
+require_authenticated_user = require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL, ROLE_COLLABORATOR)
+require_professional_or_admin = require_roles(ROLE_ADMIN, ROLE_PROFESSIONAL)
+require_admin = require_roles(ROLE_ADMIN)
 
 
 def assert_auth_enforced_for_real_data_env() -> None:

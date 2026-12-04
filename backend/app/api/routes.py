@@ -16,6 +16,7 @@ from app.services.auth_guard import (
     ROLE_ADMIN,
     ROLE_PROFESSIONAL,
     AuthPrincipal,
+    require_authenticated_user,
     require_roles,
 )
 
@@ -28,7 +29,11 @@ def health():
 
 
 @router.post("/cases", response_model=CaseOut)
-def create_case(payload: CaseCreate, db: Session = Depends(get_db)):
+def create_case(
+    payload: CaseCreate,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Crea la pratica E il debitore (unica fonte di verita per i dati anagrafici).
     Gestisce persona fisica (nome+cognome+CF) e azienda (denominazione+P.IVA)."""
     from app.models import Debtor
@@ -73,7 +78,10 @@ def create_case(payload: CaseCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/cases", response_model=list[CaseOut])
-def list_cases(db: Session = Depends(get_db)):
+def list_cases(
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     return db.query(Case).order_by(Case.created_at.desc()).all()
 
 
@@ -172,7 +180,11 @@ def list_embed_cases(
 
 
 @router.get("/cases/{case_id}", response_model=CaseDetail)
-def get_case(case_id: str, db: Session = Depends(get_db)):
+def get_case(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = db.get(Case, case_id)
     if not case:
         raise HTTPException(404, "Pratica non trovata")
@@ -224,8 +236,13 @@ def delete_case(
 
 
 @router.post("/cases/{case_id}/documents")
-def upload_document(case_id: str, file: UploadFile = File(...),
-                    doc_type: str = Form(""), db: Session = Depends(get_db)):
+def upload_document(
+    case_id: str,
+    file: UploadFile = File(...),
+    doc_type: str = Form(""),
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = db.get(Case, case_id)
     if not case:
         raise HTTPException(404, "Pratica non trovata")
@@ -262,7 +279,11 @@ def upload_document(case_id: str, file: UploadFile = File(...),
 
 
 @router.get("/cases/{case_id}/documents", response_model=list[DocumentOut])
-def list_documents(case_id: str, db: Session = Depends(get_db)):
+def list_documents(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     return db.query(Document).filter_by(case_id=case_id).order_by(Document.created_at.desc()).all()
 
 
@@ -313,7 +334,12 @@ def delete_document(
 
 
 @router.get("/cases/{case_id}/documents/{doc_id}/file")
-def download_document(case_id: str, doc_id: str, db: Session = Depends(get_db)):
+def download_document(
+    case_id: str,
+    doc_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Ri-scarica il file ORIGINALE. Locale: stream; GCS: redirect a signed URL."""
     from fastapi.responses import Response, RedirectResponse, FileResponse
     from app.services.storage import get_storage

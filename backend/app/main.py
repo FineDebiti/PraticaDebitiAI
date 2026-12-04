@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.config import settings
 from app.api.routes import router
+from app.api.auth import router as auth_router
 from app.api.client_card import router as card_router
 from app.api.studio_rules import router as rules_router
 from app.api.case_chat import router as chat_router
@@ -35,11 +36,23 @@ EMBED_CSP = (
 )
 
 app = FastAPI(title="DossierLex")
+
+_EXTRA_CORS_ORIGINS = [
+    o.strip() for o in (getattr(settings, "cors_allowed_origins", "") or "").split(",") if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_EXTRA_CORS_ORIGINS,
+    allow_origin_regex=_LOCAL_ORIGIN_RE.pattern,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "X-DossierLex-Session",
+        "X-DossierLex-User-Session",
+        "Access-Control-Request-Private-Network",
+    ],
     expose_headers=["Content-Disposition"],
 )
 
@@ -52,15 +65,17 @@ def _apply_cors_pna_headers(response: Response, origin: str, path: str = "") -> 
         "GET, POST, OPTIONS" if is_embed else "GET, POST, PUT, PATCH, DELETE, OPTIONS"
     )
     response.headers["Access-Control-Allow-Headers"] = (
-        "Content-Type, Authorization, X-DossierLex-Session, Access-Control-Request-Private-Network"
+        "Content-Type, Authorization, X-DossierLex-Session, X-DossierLex-User-Session, Access-Control-Request-Private-Network"
     )
     response.headers["Access-Control-Expose-Headers"] = "Content-Disposition"
-    if origin in ALLOWED_LOVABLE_ORIGINS or (origin and _LOCAL_ORIGIN_RE.match(origin)):
+    allowed_extra = {o.strip() for o in (getattr(settings, "cors_allowed_origins", "") or "").split(",") if o.strip()}
+    if (origin and _LOCAL_ORIGIN_RE.match(origin)) or origin in allowed_extra or (is_embed and origin in ALLOWED_LOVABLE_ORIGINS):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
         response.headers["Vary"] = "Origin"
-    elif not is_embed and not response.headers.get("Access-Control-Allow-Origin"):
-        response.headers["Access-Control-Allow-Origin"] = "*"
+    else:
+        if "Access-Control-Allow-Origin" in response.headers:
+            del response.headers["Access-Control-Allow-Origin"]
 
 
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -108,6 +123,7 @@ async def embed_security_headers(request: Request, call_next):
     return response
 
 app.include_router(router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
 app.include_router(card_router, prefix="/api")
 app.include_router(rules_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")

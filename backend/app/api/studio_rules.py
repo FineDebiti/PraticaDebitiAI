@@ -6,6 +6,12 @@ from datetime import datetime
 
 from app.db import get_db
 from app.services import rule_engine
+from app.services.auth_guard import (
+    AuthPrincipal,
+    require_admin,
+    require_authenticated_user,
+    require_professional_or_admin,
+)
 
 router = APIRouter()
 
@@ -69,10 +75,15 @@ class RuleOut(BaseModel):
 
 
 @router.post("/studio-rules/synthesize")
-def synthesize_rule(req: SynthesizeRuleRequest, db: Session = Depends(get_db)):
+def synthesize_rule(
+    req: SynthesizeRuleRequest,
+    principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     """Invia il feedback/correzione dell'analista a Qwen per formalizzare una regola operativa di studio."""
     if not req.user_comment.strip():
         raise HTTPException(400, "Il commento o istruzione non può essere vuoto.")
+    author = principal.username if principal.authenticated else req.author
     res = rule_engine.synthesize_rule_from_feedback(
         db=db,
         scope=req.scope,
@@ -80,16 +91,21 @@ def synthesize_rule(req: SynthesizeRuleRequest, db: Session = Depends(get_db)):
         user_comment=req.user_comment,
         case_id=req.case_id,
         current_context_text=req.current_context_text,
-        author=req.author,
+        author=author,
     )
     return res
 
 
 @router.post("/studio-rules/learn", response_model=RuleOut)
-def learn_from_feedback(req: LearnFromFeedbackRequest, db: Session = Depends(get_db)):
+def learn_from_feedback(
+    req: LearnFromFeedbackRequest,
+    principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     """Sintetizza con Qwen e memorizza immediatamente la regola nel Playbook dello Studio in un'unica operazione."""
     if not req.user_comment.strip():
         raise HTTPException(400, "Il commento o istruzione non può essere vuoto.")
+    author = principal.username if principal.authenticated else (req.author or "Responsabile Analisi")
     synth = rule_engine.synthesize_rule_from_feedback(
         db=db,
         scope=req.scope,
@@ -97,7 +113,7 @@ def learn_from_feedback(req: LearnFromFeedbackRequest, db: Session = Depends(get
         user_comment=req.user_comment,
         case_id=req.case_id,
         current_context_text=req.current_context_text,
-        author=req.author,
+        author=author,
     )
     rule = rule_engine.create_rule(db, {
         "case_id": req.case_id,
@@ -109,17 +125,24 @@ def learn_from_feedback(req: LearnFromFeedbackRequest, db: Session = Depends(get
         "rule_title": synth.get("rule_title", f"Regola su {req.scope_title}"),
         "rule_prompt": synth.get("rule_prompt", req.user_comment),
         "is_active": True,
-        "author": req.author or "Responsabile Analisi",
+        "author": author,
     })
     return rule
 
 
 @router.post("/studio-rules", response_model=RuleOut)
-def create_rule(req: CreateRuleRequest, db: Session = Depends(get_db)):
+def create_rule(
+    req: CreateRuleRequest,
+    principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     """Salva una nuova regola nel Playbook dello Studio."""
     if not req.rule_prompt.strip() or not req.rule_title.strip():
         raise HTTPException(400, "Titolo e testo della regola sono obbligatori.")
-    rule = rule_engine.create_rule(db, req.model_dump())
+    data = req.model_dump()
+    if principal.authenticated:
+        data["author"] = principal.username
+    rule = rule_engine.create_rule(db, data)
     return rule
 
 
@@ -128,6 +151,7 @@ def get_rules(
     active_only: bool = Query(False),
     scope: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
     """Restituisce l'elenco delle regole salvate con statistiche."""
@@ -159,7 +183,12 @@ def get_rules(
 
 
 @router.patch("/studio-rules/{rule_id}")
-def update_rule(rule_id: str, req: UpdateRuleRequest, db: Session = Depends(get_db)):
+def update_rule(
+    rule_id: str,
+    req: UpdateRuleRequest,
+    _principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     """Aggiorna lo stato (es. attiva/disattiva con toggle) o il testo di una regola."""
     rule = rule_engine.update_rule(db, rule_id, req.model_dump(exclude_unset=True))
     if not rule:
@@ -174,7 +203,11 @@ def update_rule(rule_id: str, req: UpdateRuleRequest, db: Session = Depends(get_
 
 
 @router.delete("/studio-rules/{rule_id}")
-def delete_rule(rule_id: str, db: Session = Depends(get_db)):
+def delete_rule(
+    rule_id: str,
+    _principal: AuthPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     """Rimuove definitivamente una regola dal Playbook."""
     success = rule_engine.delete_rule(db, rule_id)
     if not success:

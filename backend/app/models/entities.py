@@ -28,6 +28,7 @@ class Case(Base):
     __tablename__ = "cases"
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), nullable=True)
+    subject_id: Mapped[str | None] = mapped_column(ForeignKey("subjects.id"), nullable=True, index=True)
     code: Mapped[str] = mapped_column(String, default="")
     client_name: Mapped[str] = mapped_column(String, default="")
     # indicizzato per il match veloce cross-pratica sullo stesso CF normalizzato
@@ -81,6 +82,7 @@ class Case(Base):
     unified_dossiers: Mapped[list["CaseUnifiedDossier"]] = relationship(
         back_populates="case", cascade="save-update, merge", order_by="desc(CaseUnifiedDossier.version)"
     )
+    subject: Mapped["Subject | None"] = relationship(back_populates="cases")
 
 
 class Debtor(Base):
@@ -615,6 +617,56 @@ class CaseUnifiedDossierApproval(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     dossier: Mapped["CaseUnifiedDossier"] = relationship(back_populates="approvals")
+
+
+class User(Base):
+    """Utente applicativo locale con ruolo RBAC (Fase 9A)."""
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    organization_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.id"), nullable=True)
+    username: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String, default="")
+    full_name: Mapped[str] = mapped_column(String, default="")
+    role: Mapped[str] = mapped_column(String, nullable=False, default="Collaboratore")
+    password_hash: Mapped[str] = mapped_column(String, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+
+
+class RevokedSession(Base):
+    """Blacklist JTI per logout e revoca immediata delle sessioni HMAC."""
+    __tablename__ = "revoked_sessions"
+
+    jti: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    revoked_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class Subject(Base):
+    """Anagrafica cliente riutilizzabile separata dalla singola pratica (Fase 8)."""
+    __tablename__ = "subjects"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    organization_id: Mapped[str | None] = mapped_column(ForeignKey("organizations.id"), nullable=True)
+    subject_kind: Mapped[str] = mapped_column(String, nullable=False, default="persona_fisica")
+    display_name: Mapped[str] = mapped_column(String, nullable=False, default="")
+    first_name: Mapped[str] = mapped_column(String, default="")
+    last_name: Mapped[str] = mapped_column(String, default="")
+    company_name: Mapped[str] = mapped_column(String, default="")
+    tax_code: Mapped[str] = mapped_column(String, default="", index=True)
+    vat: Mapped[str] = mapped_column(String, default="", index=True)
+    legal_form_hint: Mapped[str] = mapped_column(String, default="")
+    email: Mapped[str] = mapped_column(String, default="")
+    phone: Mapped[str] = mapped_column(String, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    cases: Mapped[list["Case"]] = relationship(back_populates="subject")
 
 
 @event.listens_for(CaseUnifiedDossier, "before_update")

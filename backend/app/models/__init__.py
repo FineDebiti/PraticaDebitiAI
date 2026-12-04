@@ -8,6 +8,7 @@ from app.models.entities import (
     TaxDebtStatement, TaxDebtItem, AccessLog, FieldEdit, CaseCrossAnalysis,
     StudioRule, CasePreanalysisReport, CaseChatMessage,
     CaseUnifiedDossier, CaseUnifiedDossierApproval,
+    User, RevokedSession, Subject,
     ImmutableFase5RecordError,
 )
 
@@ -21,5 +22,6 @@ __all__ = [
     "TaxDebtStatement", "TaxDebtItem", "AccessLog", "FieldEdit",
     "CaseCrossAnalysis", "StudioRule", "CasePreanalysisReport", "CaseChatMessage",
     "CaseUnifiedDossier", "CaseUnifiedDossierApproval",
+    "User", "RevokedSession", "Subject",
     "ImmutableFase5RecordError",
 ]

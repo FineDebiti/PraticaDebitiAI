@@ -9,6 +9,11 @@ from datetime import datetime
 from app.db import get_db
 from app.models import Case
 from app.services import case_chat_service
+from app.services.auth_guard import (
+    AuthPrincipal,
+    require_authenticated_user,
+    require_professional_or_admin,
+)
 
 router = APIRouter()
 
@@ -38,7 +43,11 @@ class ChatHistoryResponse(BaseModel):
 
 
 @router.get("/cases/{case_id}/chat", response_model=ChatHistoryResponse)
-def get_chat_history(case_id: str, db: Session = Depends(get_db)):
+def get_chat_history(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Restituisce la cronologia completa dei messaggi scambiati tra l'operatore e l'AI per questa pratica."""
     case = db.get(Case, case_id)
     if not case:
@@ -53,7 +62,12 @@ def get_chat_history(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/cases/{case_id}/chat", response_model=SendChatMessageResponse)
-def send_chat_message(case_id: str, req: SendChatMessageRequest, db: Session = Depends(get_db)):
+def send_chat_message(
+    case_id: str,
+    req: SendChatMessageRequest,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Invia un messaggio all'LLM locale con il contesto completo del fascicolo e restituisce la spiegazione."""
     case = db.get(Case, case_id)
     if not case:
@@ -70,7 +84,12 @@ def send_chat_message(case_id: str, req: SendChatMessageRequest, db: Session = D
 
 
 @router.post("/cases/{case_id}/chat/stream")
-def send_chat_message_stream(case_id: str, req: SendChatMessageRequest, db: Session = Depends(get_db)):
+def send_chat_message_stream(
+    case_id: str,
+    req: SendChatMessageRequest,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Invia un messaggio e riceve la risposta dell'LLM in tempo reale via Server-Sent Events (SSE)."""
     case = db.get(Case, case_id)
     if not case:
@@ -95,7 +114,11 @@ def send_chat_message_stream(case_id: str, req: SendChatMessageRequest, db: Sess
 
 
 @router.delete("/cases/{case_id}/chat")
-def clear_chat_history(case_id: str, db: Session = Depends(get_db)):
+def clear_chat_history(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     """Cancella la cronologia della chat per questa specifica pratica."""
     case = db.get(Case, case_id)
     if not case:

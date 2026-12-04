@@ -10,6 +10,9 @@ from app.services.auth_guard import (
     ROLE_COLLABORATOR,
     ROLE_PROFESSIONAL,
     AuthPrincipal,
+    require_admin,
+    require_authenticated_user,
+    require_professional_or_admin,
     require_roles,
 )
 from app.models import (
@@ -54,7 +57,11 @@ def _get_case(db: Session, case_id: str) -> Case:
 
 # ---------- Scheda completa ----------
 @router.get("/cases/{case_id}/card", response_model=ClientCard)
-def get_card(case_id: str, db: Session = Depends(get_db)):
+def get_card(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     debtor = db.query(Debtor).filter_by(case_id=case_id).first()
     cr = db.query(CreditReportSummary).filter_by(case_id=case_id).order_by(
@@ -78,7 +85,11 @@ INCOME_DOC_TYPES = ("busta_paga", "cu", "isee", "estratto_conto", "dichiarazione
 
 
 @router.get("/cases/{case_id}/income/documents", response_model=List[IncomeDocumentOut])
-def income_documents(case_id: str, db: Session = Depends(get_db)):
+def income_documents(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Documenti di reddito della pratica con il dettaglio estratto (da Document + Extraction)."""
     _get_case(db, case_id)
     docs = (db.query(Document)
@@ -99,7 +110,11 @@ def income_documents(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/cases/{case_id}/income/summary")
-def income_summary(case_id: str, db: Session = Depends(get_db)):
+def income_summary(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Riepilogo reddito consolidato: tutte le fonti normalizzate a mensile."""
     from app.services.income_summary import compute_income_summary
     _get_case(db, case_id)
@@ -108,7 +123,11 @@ def income_summary(case_id: str, db: Session = Depends(get_db)):
 
 # ---------- Indice CF cross-pratica ----------
 @router.get("/cases/{case_id}/related", response_model=List[RelatedCaseOut])
-def related_cases(case_id: str, db: Session = Depends(get_db)):
+def related_cases(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Sommario delle altre pratiche con lo stesso CF titolare."""
     if not settings.cross_case_index_enabled:
         return []
@@ -136,7 +155,12 @@ class RelatedOpen(BaseModel):
 
 
 @router.post("/cases/{case_id}/related/open")
-def open_related(case_id: str, payload: RelatedOpen, db: Session = Depends(get_db)):
+def open_related(
+    case_id: str,
+    payload: RelatedOpen,
+    principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Registra in AccessLog l'apertura di una pratica correlata."""
     case = _get_case(db, case_id)
     target = db.get(Case, payload.to_case_id)
@@ -149,6 +173,7 @@ def open_related(case_id: str, payload: RelatedOpen, db: Session = Depends(get_d
     db.add(AccessLog(
         from_case_id=case_id, to_case_id=payload.to_case_id,
         cf=case_cf, action="open_related",
+        operator=principal.username if principal.authenticated else "operatore_non_autenticato",
     ))
     db.commit()
     return {"ok": True}
@@ -156,7 +181,11 @@ def open_related(case_id: str, payload: RelatedOpen, db: Session = Depends(get_d
 
 # ---------- Cruscotto indicatori ----------
 @router.get("/cases/{case_id}/indicators", response_model=CaseIndicatorsOut)
-def case_indicators(case_id: str, db: Session = Depends(get_db)):
+def case_indicators(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Indicatori di sintesi della pratica."""
     from app.services.case_indicators import compute_case_indicators
     _get_case(db, case_id)
@@ -170,21 +199,35 @@ class CorrectionIn(BaseModel):
 
 
 @router.patch("/cases/{case_id}/records/{entity_type}/{entity_id}")
-def correct_record(case_id: str, entity_type: str, entity_id: str,
-                   payload: CorrectionIn, db: Session = Depends(get_db)):
+def correct_record(
+    case_id: str,
+    entity_type: str,
+    entity_id: str,
+    payload: CorrectionIn,
+    principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Corregge un dato estratto: salva il nuovo valore e registra l'audit."""
     from app.services import corrections
     _get_case(db, case_id)
     try:
-        corrections.apply_corrections(db, case_id, entity_type, entity_id,
-                                      payload.changes or {}, reason=payload.reason or "")
+        corrections.apply_corrections(
+            db, case_id, entity_type, entity_id,
+            payload.changes or {},
+            reason=payload.reason or "",
+            operator=principal.username if principal.authenticated else "",
+        )
     except corrections.CorrectionError as e:
         raise HTTPException(400, str(e))
     return {"ok": True}
 
 
 @router.get("/cases/{case_id}/edits", response_model=List[FieldEditOut])
-def list_edits(case_id: str, db: Session = Depends(get_db)):
+def list_edits(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Storico correzioni della pratica."""
     rows = db.query(FieldEdit).filter_by(case_id=case_id).order_by(FieldEdit.created_at.desc()).all()
     return [FieldEditOut(
@@ -200,6 +243,7 @@ def upload_aer(case_id: str,
                owner_kind: str = Query("person", pattern="^(person|company)$"),
                entity_id: str = Query(""),
                file: UploadFile = File(...),
+               _principal: AuthPrincipal = Depends(require_authenticated_user),
                db: Session = Depends(get_db)):
     """Carica un estratto di ruolo AER e lo attribuisce a persona o azienda."""
     from app.services import aer_parser
@@ -301,7 +345,12 @@ def upload_aer(case_id: str,
 
 
 @router.delete("/cases/{case_id}/aer/{stmt_id}")
-def delete_aer(case_id: str, stmt_id: str, db: Session = Depends(get_db)):
+def delete_aer(
+    case_id: str,
+    stmt_id: str,
+    _principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     st = db.get(TaxDebtStatement, stmt_id)
     if not st or st.case_id != case_id:
         raise HTTPException(404, "Estratto AER non trovato")
@@ -320,7 +369,12 @@ def _f(v) -> float:
 # ---------- Debitore (anagrafica + economici) ----------
 @router.put("/cases/{case_id}/debtor", response_model=DebtorOut)
 @router.patch("/cases/{case_id}/debtor", response_model=DebtorOut)
-def upsert_debtor(case_id: str, payload: DebtorIn, db: Session = Depends(get_db)):
+def upsert_debtor(
+    case_id: str,
+    payload: DebtorIn,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = _get_case(db, case_id)
     debtor = db.query(Debtor).filter_by(case_id=case_id).first()
     if not debtor:
@@ -361,7 +415,12 @@ def _sync_case_header(case: Case, payload: CompanyIn):
 
 
 @router.put("/cases/{case_id}/company", response_model=CompanyOut)
-def upsert_client_company(case_id: str, payload: CompanyIn, db: Session = Depends(get_db)):
+def upsert_client_company(
+    case_id: str,
+    payload: CompanyIn,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = _get_case(db, case_id)
     comp = db.query(Company).filter_by(case_id=case_id, role="cliente").first()
     if not comp:
@@ -375,7 +434,12 @@ def upsert_client_company(case_id: str, payload: CompanyIn, db: Session = Depend
 
 
 @router.post("/cases/{case_id}/companies", response_model=CompanyOut)
-def create_company(case_id: str, payload: CompanyIn, db: Session = Depends(get_db)):
+def create_company(
+    case_id: str,
+    payload: CompanyIn,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = _get_case(db, case_id)
     comp = Company(case_id=case_id, role=payload.role or "cliente")
     db.add(comp)
@@ -387,7 +451,13 @@ def create_company(case_id: str, payload: CompanyIn, db: Session = Depends(get_d
 
 
 @router.put("/cases/{case_id}/companies/{cid}", response_model=CompanyOut)
-def update_company(case_id: str, cid: str, payload: CompanyIn, db: Session = Depends(get_db)):
+def update_company(
+    case_id: str,
+    cid: str,
+    payload: CompanyIn,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = _get_case(db, case_id)
     comp = db.get(Company, cid)
     if not comp or comp.case_id != case_id:
@@ -400,7 +470,12 @@ def update_company(case_id: str, cid: str, payload: CompanyIn, db: Session = Dep
 
 
 @router.delete("/cases/{case_id}/companies/{cid}")
-def delete_company(case_id: str, cid: str, db: Session = Depends(get_db)):
+def delete_company(
+    case_id: str,
+    cid: str,
+    _principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     comp = db.get(Company, cid)
     if comp and comp.case_id == case_id:
         db.delete(comp)
@@ -409,7 +484,12 @@ def delete_company(case_id: str, cid: str, db: Session = Depends(get_db)):
 
 
 @router.post("/cases/{case_id}/companies/{cid}/promote", response_model=CompanyOut)
-def promote_company(case_id: str, cid: str, db: Session = Depends(get_db)):
+def promote_company(
+    case_id: str,
+    cid: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = _get_case(db, case_id)
     comp = db.get(Company, cid)
     if not comp or comp.case_id != case_id:
@@ -426,7 +506,12 @@ def promote_company(case_id: str, cid: str, db: Session = Depends(get_db)):
 
 # ---------- Immobili ----------
 @router.post("/cases/{case_id}/real-estates", response_model=RealEstateOut)
-def add_real_estate(case_id: str, payload: RealEstateIn, db: Session = Depends(get_db)):
+def add_real_estate(
+    case_id: str,
+    payload: RealEstateIn,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     re = RealEstate(case_id=case_id, **payload.model_dump())
     db.add(re)
@@ -436,7 +521,12 @@ def add_real_estate(case_id: str, payload: RealEstateIn, db: Session = Depends(g
 
 
 @router.delete("/cases/{case_id}/real-estates/{re_id}")
-def del_real_estate(case_id: str, re_id: str, db: Session = Depends(get_db)):
+def del_real_estate(
+    case_id: str,
+    re_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     re = db.get(RealEstate, re_id)
     if not re or re.case_id != case_id:
@@ -452,6 +542,7 @@ class PrimaryResidenceToggle(BaseModel):
 
 @router.patch("/cases/{case_id}/real-estates/{re_id}/primary-residence", response_model=RealEstateOut)
 def set_primary_residence(case_id: str, re_id: str, payload: PrimaryResidenceToggle,
+                          _principal: AuthPrincipal = Depends(require_authenticated_user),
                           db: Session = Depends(get_db)):
     from app.services.pipeline_service import _valore_catastale
     _get_case(db, case_id)
@@ -469,7 +560,12 @@ def set_primary_residence(case_id: str, re_id: str, payload: PrimaryResidenceTog
 
 # ---------- Veicoli ----------
 @router.post("/cases/{case_id}/vehicles", response_model=VehicleOut)
-def add_vehicle(case_id: str, payload: VehicleIn, db: Session = Depends(get_db)):
+def add_vehicle(
+    case_id: str,
+    payload: VehicleIn,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     v = Vehicle(case_id=case_id, **payload.model_dump())
     db.add(v)
@@ -479,7 +575,12 @@ def add_vehicle(case_id: str, payload: VehicleIn, db: Session = Depends(get_db))
 
 
 @router.delete("/cases/{case_id}/vehicles/{v_id}")
-def del_vehicle(case_id: str, v_id: str, db: Session = Depends(get_db)):
+def del_vehicle(
+    case_id: str,
+    v_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     v = db.get(Vehicle, v_id)
     if not v or v.case_id != case_id:
@@ -507,7 +608,12 @@ class OpenapiSearchRequest(BaseModel):
 
 
 @router.post("/cases/{case_id}/openapi/search")
-def openapi_search(case_id: str, payload: OpenapiSearchRequest, db: Session = Depends(get_db)):
+def openapi_search(
+    case_id: str,
+    payload: OpenapiSearchRequest,
+    _principal: AuthPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     _assert_external_enrichment_allowed()
     case = _get_case(db, case_id)
     query = fc.normalize(payload.query) or case.client_tax_code
@@ -528,7 +634,11 @@ def openapi_search(case_id: str, payload: OpenapiSearchRequest, db: Session = De
 
 
 @router.get("/cases/{case_id}/openapi/requests", response_model=List[EnrichmentRequestOut])
-def openapi_list(case_id: str, db: Session = Depends(get_db)):
+def openapi_list(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     reqs = db.query(EnrichmentRequest).filter_by(case_id=case_id).order_by(
         EnrichmentRequest.created_at.desc()).all()
@@ -541,7 +651,7 @@ def openapi_list(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/openapi/catalogo")
-def openapi_catalogo():
+def openapi_catalogo(_principal: AuthPrincipal = Depends(require_admin)):
     _assert_external_enrichment_allowed()
     from app.services import openapi_client as oa
     try:
@@ -555,7 +665,12 @@ def openapi_catalogo():
 
 
 @router.get("/cases/{case_id}/openapi/requests/{req_id}", response_model=EnrichmentRequestOut)
-def openapi_get(case_id: str, req_id: str, db: Session = Depends(get_db)):
+def openapi_get(
+    case_id: str,
+    req_id: str,
+    _principal: AuthPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     r = db.get(EnrichmentRequest, req_id)
     if not r or r.case_id != case_id:
         raise HTTPException(404, "Richiesta non trovata")
@@ -573,7 +688,12 @@ class CompanyFillRequest(BaseModel):
 
 
 @router.post("/cases/{case_id}/company/fill")
-def company_fill(case_id: str, payload: CompanyFillRequest, db: Session = Depends(get_db)):
+def company_fill(
+    case_id: str,
+    payload: CompanyFillRequest,
+    _principal: AuthPrincipal = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
     _assert_external_enrichment_allowed()
     from app.services import company_client as cc
     case = _get_case(db, case_id)
@@ -606,7 +726,12 @@ class CompanyImportRequest(BaseModel):
 
 
 @router.post("/cases/{case_id}/company/import")
-def company_import(case_id: str, payload: CompanyImportRequest, db: Session = Depends(get_db)):
+def company_import(
+    case_id: str,
+    payload: CompanyImportRequest,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     case = _get_case(db, case_id)
     d = payload.data or {}
     if not (d.get("denominazione") or d.get("partita_iva") or d.get("codice_fiscale")):
@@ -661,7 +786,11 @@ def _num(v):
 
 # ---------- Super-Analisi Trasversale (Qwen) ----------
 @router.post("/cases/{case_id}/cross-analysis", response_model=CaseCrossAnalysisOut)
-def run_cross_analysis(case_id: str, db: Session = Depends(get_db)):
+def run_cross_analysis(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     try:
         return execute_cross_analysis(db, case_id)
@@ -670,7 +799,11 @@ def run_cross_analysis(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/cases/{case_id}/cross-analysis", response_model=CaseCrossAnalysisOut | None)
-def get_latest_cross_analysis(case_id: str, db: Session = Depends(get_db)):
+def get_latest_cross_analysis(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     return (
         db.query(CaseCrossAnalysis)
@@ -681,7 +814,11 @@ def get_latest_cross_analysis(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/cases/{case_id}/cross-analysis/history", response_model=List[CaseCrossAnalysisOut])
-def get_cross_analysis_history(case_id: str, db: Session = Depends(get_db)):
+def get_cross_analysis_history(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     _get_case(db, case_id)
     return (
         db.query(CaseCrossAnalysis)
@@ -721,7 +858,11 @@ def _get_fresh_report(db: Session, case_id: str):
 
 
 @router.get("/cases/{case_id}/preanalysis-report")
-def get_preanalysis_report(case_id: str, db: Session = Depends(get_db)):
+def get_preanalysis_report(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Restituisce il Report di Preanalisi Economico-Finanziaria conforme al template dello studio legale."""
     _get_case(db, case_id)
     report_record, report_data = _get_fresh_report(db, case_id)
@@ -742,6 +883,7 @@ def get_preanalysis_report(case_id: str, db: Session = Depends(get_db)):
 def regenerate_report_endpoint(
     case_id: str,
     req: Optional[RegenerateReportRequest] = None,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
     """Rigenera il Report di Preanalisi applicando le regole apprese e i commenti dello studio."""
@@ -767,7 +909,11 @@ def regenerate_report_endpoint(
 
 
 @router.post("/cases/{case_id}/preanalysis-report/reset")
-def reset_report_endpoint(case_id: str, db: Session = Depends(get_db)):
+def reset_report_endpoint(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_professional_or_admin),
+    db: Session = Depends(get_db),
+):
     """Ripristina il Report di Preanalisi allo stato iniziale dai documenti grezzi."""
     _get_case(db, case_id)
     report_record, report_data = reset_preanalysis_report(db, case_id)
@@ -790,6 +936,7 @@ def get_preanalysis_report_pdf(
     case_id: str,
     orientation: str = Query("portrait", pattern="^(portrait|landscape)$"),
     action: str = Query("download", pattern="^(download|inline)$"),
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
     """Genera e restituisce il file PDF nativo vettoriale del Report di Preanalisi ex CCII."""
@@ -815,6 +962,7 @@ def get_preanalysis_report_pdf(
 def get_technical_dossier_pdf_endpoint(
     case_id: str,
     action: str = Query("download", pattern="^(download|inline)$"),
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
     """Genera e restituisce il Secondo Elaborato Standard: Dossier Tecnico di Calcolo e Audit Forense."""
@@ -846,6 +994,7 @@ def get_technical_dossier_pdf_endpoint(
 def export_audit_execution_endpoint(
     case_id: str,
     format: str = Query("json", pattern="^(json|csv)$"),
+    _principal: AuthPrincipal = Depends(require_professional_or_admin),
     db: Session = Depends(get_db),
 ):
     """Esporta il registro di esecuzione Decimal al centesimo, SHA-256 a 64 caratteri ed esito delle 5 prove v2.1."""
@@ -942,7 +1091,11 @@ def reanalyze_case_endpoint(
 
 
 @router.get("/cases/{case_id}/protocol-assessment", response_model=ProtocolAssessmentOut)
-def get_protocol_assessment_endpoint(case_id: str, db: Session = Depends(get_db)):
+def get_protocol_assessment_endpoint(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Valutazione tridimensionale (forma giuridica, regime contabile, soglie CCII) e Gate 0 in sola lettura."""
     return get_protocol_assessment(db, case_id)
 
@@ -968,7 +1121,11 @@ def confirm_case_protocol_endpoint(
 
 
 @router.get("/cases/{case_id}/deterministic-analysis", response_model=DeterministicAnalysisOut)
-def get_deterministic_analysis_endpoint(case_id: str, db: Session = Depends(get_db)):
+def get_deterministic_analysis_endpoint(
+    case_id: str,
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
     """Motore deterministico Fase 2 (Formula Engine + DebtLedger riconciliato) in sola lettura."""
     return get_deterministic_analysis(db, case_id)
 
@@ -977,6 +1134,7 @@ def get_deterministic_analysis_endpoint(case_id: str, db: Session = Depends(get_
 def get_ccii_matrix_simulation_endpoint(
     case_id: str,
     assessment_date: str = Query(..., description="Data di valutazione normativa (YYYY-MM-DD)"),
+    _principal: AuthPrincipal = Depends(require_authenticated_user),
     db: Session = Depends(get_db),
 ):
     """Matrice giuridico-decisionale CCII Fase 3 in sola lettura e modalità simulazione (non attiva in produzione)."""
