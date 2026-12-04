@@ -105,7 +105,7 @@ def _merge_chunk_results(results: list[dict], doc_type: str) -> dict:
 
 def extract(text: str, doc_type: str, client_cf: str = "") -> dict:
     """Estrazione da TESTO gia estratto (parser/OCR), con catena di fallback e multi-pass su testi lunghi."""
-    max_len = 150000 if "lmstudio" in (settings.llm_provider or "") or "lmstudio" in (settings.llm_fallback_chain or "") else 30000
+    max_len = 40000 if "lmstudio" in (settings.llm_provider or "") or "lmstudio" in (settings.llm_fallback_chain or "") else 30000
     if len(text) <= max_len or cc.needs_crosscheck(doc_type):
         prompt, truncated = _build_prompt(doc_type, client_cf, text=text, return_meta=True)
         if cc.needs_crosscheck(doc_type):
@@ -306,7 +306,7 @@ def _run_crosscheck(file_path, mime, prompt, doc_type) -> dict:
 def _build_prompt(doc_type, client_cf, text, return_meta: bool = False):
     template = get_extract_prompt(doc_type)
     rules = _COMMON_RULES + _client_hint(client_cf)
-    max_len = 150000 if "lmstudio" in (settings.llm_provider or "") or "lmstudio" in (settings.llm_fallback_chain or "") else 30000
+    max_len = 40000 if "lmstudio" in (settings.llm_provider or "") or "lmstudio" in (settings.llm_fallback_chain or "") else 30000
     truncated = len(text) > max_len
     txt_body = text[:max_len]
     if truncated:

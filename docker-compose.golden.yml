@@ -44,8 +44,8 @@ x-golden-app-env: &golden_app_env
   LLM_FALLBACK_CHAIN: lmstudio
   ALLOW_CLOUD_LLM_FALLBACK: "false"
   LMSTUDIO_BASE_URL: http://host.docker.internal:1234/v1
-  LMSTUDIO_MODEL: qwen/qwen3.8-27b
-  LMSTUDIO_TIMEOUT: "240"
+  LMSTUDIO_MODEL: ${GOLDEN_LMSTUDIO_MODEL:-qwen/qwen3.8-27b}
+  LMSTUDIO_TIMEOUT: "${GOLDEN_LMSTUDIO_TIMEOUT:-120}"
   GEMINI_API_KEY: ""
   OPENAI_API_KEY: ""
   ANTHROPIC_API_KEY: ""

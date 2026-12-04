@@ -29,6 +29,7 @@ class LMStudioProvider(LLMProvider):
                 {
                     "role": "system",
                     "content": (
+                        "/no_think\n"
                         "Sei un assistente specializzato nell'analisi documentale tributaria, bancaria e societaria. "
                         "IMPORTANTE: Non fare ragionamenti lunghi, inizia IMMEDIATAMENTE a scrivere "
                         "direttamente l'oggetto JSON valido richiesto, senza testo introduttivo, conclusioni o blocchi descrittivi extra."
@@ -39,7 +40,7 @@ class LMStudioProvider(LLMProvider):
             "temperature": 0.0,
             "seed": 7,
             "stream": False,
-            "max_tokens": 8192,
+            "max_tokens": 4096,
         }
 
         timeout = getattr(settings, "lmstudio_timeout", 240)
@@ -47,7 +48,7 @@ class LMStudioProvider(LLMProvider):
         t0 = time.monotonic()
         reset_last_retry_count()
         try:
-            r = post_with_retry(url, body, headers=headers, timeout=timeout, attempts=2)
+            r = post_with_retry(url, body, headers=headers, timeout=timeout, attempts=1)
             retries = get_last_retry_count()
             duration_s = round(time.monotonic() - t0, 3)
             j = r.json()
