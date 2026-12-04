@@ -48,14 +48,15 @@ function AppShellInner({ children }) {
     }
     try {
       const boot = await getBootstrapStatus();
+      const needsBoot = Boolean(boot?.needs_bootstrap ?? boot?.bootstrap_required);
       const me = await getCurrentUser();
       if (me?.status === 401) {
         clearUserToken();
         setAuthUser(null);
-        setAuthState(boot?.bootstrap_required ? "bootstrap" : "login");
+        setAuthState(needsBoot ? "bootstrap" : "login");
         return;
       }
-      if (!me?.authenticated && boot?.bootstrap_required && boot?.auth_enforced) {
+      if (!me?.authenticated && needsBoot && boot?.auth_enforced) {
         setAuthUser(null);
         setAuthState("bootstrap");
         return;
@@ -74,7 +75,8 @@ function AppShellInner({ children }) {
       clearUserToken();
       setAuthUser(null);
       const boot = await getBootstrapStatus().catch(() => ({}));
-      setAuthState(boot?.bootstrap_required ? "bootstrap" : "login");
+      const needsBoot = Boolean(boot?.needs_bootstrap ?? boot?.bootstrap_required);
+      setAuthState(needsBoot ? "bootstrap" : "login");
     };
     window.addEventListener("dossierlex-auth-required", onAuthReq);
     return () => window.removeEventListener("dossierlex-auth-required", onAuthReq);
@@ -367,7 +369,8 @@ function AppShellInner({ children }) {
                 style={{ fontSize: 12, padding: "4px 10px" }}
                 onClick={async () => {
                   const boot = await getBootstrapStatus().catch(() => ({}));
-                  setAuthState(boot?.bootstrap_required ? "bootstrap" : "login");
+                  const needsBoot = Boolean(boot?.needs_bootstrap ?? boot?.bootstrap_required);
+                  setAuthState(needsBoot ? "bootstrap" : "login");
                 }}
               >
                 <span className="material-symbols-outlined" style={{ fontSize: 16 }}>login</span>

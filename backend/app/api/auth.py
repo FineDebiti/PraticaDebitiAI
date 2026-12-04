@@ -96,9 +96,12 @@ def get_bootstrap_status(db: Session = Depends(get_db)):
     from app.config import settings
 
     users_count = db.query(User).count()
+    needs = users_count == 0
     return {
-        "needs_bootstrap": users_count == 0,
+        "needs_bootstrap": needs,
+        "bootstrap_required": needs,
         "auth_enforced": bool(getattr(settings, "dossierlex_auth_enforced", False)),
+        "users_count": users_count,
     }
 
 

@@ -556,7 +556,7 @@ export async function confirmCaseProtocol(caseId, payload) {
 // ---------- Autenticazione Locale & Utenti (Fase 9A) ----------
 export async function getBootstrapStatus() {
   const r = await apiFetch(`${getApiBase()}/api/auth/bootstrap-status`, { cache: "no-store" });
-  if (!r.ok) return { bootstrap_required: false, auth_enforced: false, users_count: 0 };
+  if (!r.ok) return { needs_bootstrap: false, bootstrap_required: false, auth_enforced: false, users_count: 0 };
   return r.json();
 }
 
